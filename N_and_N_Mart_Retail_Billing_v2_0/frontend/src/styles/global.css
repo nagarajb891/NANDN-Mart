@@ -59,6 +59,9 @@ button,
 }
 
 /* Buttons */
+.page-header { display:flex; justify-content:flex-end; align-items:center; gap:20px; margin:0 0 20px; }
+.topbar-subtitle { margin:4px 0 0; color:#77847a; font-size:13px; }
+
 .primary-btn {
     box-shadow: 0 2px 5px rgba(40, 91, 59, 0.12);
 }

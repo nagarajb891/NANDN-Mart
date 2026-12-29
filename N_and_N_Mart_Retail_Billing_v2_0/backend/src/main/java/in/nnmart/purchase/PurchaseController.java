@@ -28,6 +28,12 @@ public class PurchaseController {
 		return purchases.findAllByOrderByCreatedAtDesc();
 	}
 
+	@DeleteMapping("/{id}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void delete(@PathVariable("id") Long id) {
+		receivingService.deletePurchase(id);
+	}
+
 	@PostMapping("/{id}/receive")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void receive(@PathVariable("id") Long id) {

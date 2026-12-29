@@ -1,4 +1,4 @@
-import { AlertCircle, IndianRupee, Package, Plus, RefreshCw, Search } from 'lucide-react'
+import { Package, Plus, RefreshCw, Search, Tags } from 'lucide-react'
 import Stat from '../components/Stat'
 import Field from '../components/Field'
 import { money } from '../services/format'
@@ -27,14 +27,12 @@ export default function Products(props) {
 
   return <>
     <section className="content">
-      <div className="section-heading">
-        <div><h2>Product master</h2><p>Manage product categories, prices and opening stock quantities.</p></div>
+      <div className="page-header">
         <button className="primary-btn" onClick={openNew}><Plus size={17} /> Add product</button>
       </div>
       <div className="stats-row">
         <Stat icon={Package} label="Total products" value={products.length} />
-        <Stat icon={IndianRupee} label="Average selling price" value={products.length ? money(products.reduce((s,p)=>s+Number(p.sellingPrice),0)/products.length) : money(0)} />
-        <Stat icon={AlertCircle} label="Product categories" value={categoryCount} />
+        <Stat icon={Tags} label="Product categories" value={categoryCount} />
       </div>
       <div className="panel">
         <div className="table-toolbar">
@@ -49,7 +47,7 @@ export default function Products(props) {
             }}>{showInactive?'Show active products':'Show inactive products'}</button>
           </div>
         </div>
-        {error && <div className="error-banner">{error}</div>}
+        {error && !showForm && <div className="error-banner">{error}</div>}
         {loading ? <div className="empty-state">Loading products…</div> : <div className="table-wrap">
           <table><thead><tr><th>PRODUCT</th><th>SKU</th><th>CATEGORY</th><th>UNIT</th><th>TOTAL STOCK</th><th>AVAILABLE</th><th>BUY PRICE</th><th>SELL PRICE</th><th>GST</th><th></th></tr></thead>
             <tbody>
@@ -81,27 +79,25 @@ export default function Products(props) {
             <Field label="SKU / Product code *"><input required value={form.sku} onChange={e=>setForm({...form,sku:e.target.value})} placeholder="e.g. OIL-GN-001"/></Field>
             <Field label="Category"><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option value="">Select category</option>{categories.map(c=><option key={c}>{c}</option>)}</select></Field>
             <Field label="Unit *"><select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['pcs','kg','g','litre','ml','packet','box','dozen'].map(u=><option key={u}>{u}</option>)}</select></Field>
-            <Field label="Total stock"><input type="number" min="0" step="0.001" value={form.totalStock} onChange={e=>setForm({...form,totalStock:e.target.value})}/></Field>
-            <Field label="Available stock"><input type="number" min="0" step="0.001" value={form.availableStock} onChange={e=>setForm({...form,availableStock:e.target.value})}/></Field>
+            {!editingId && <Field label="Opening stock"><input type="number" min="0" step="0.001" value={form.availableStock} onChange={e=>setForm({...form,availableStock:e.target.value})}/></Field>}
             <Field label="Purchase price (₹) *"><input type="number" min="0" step="0.01" required value={form.purchasePrice} onChange={e=>setForm({...form,purchasePrice:e.target.value})}/></Field>
             <Field label="Selling price (₹) *"><input type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={e=>setForm({...form,sellingPrice:e.target.value})}/></Field>
             <Field label="GST rate (%) *"><select value={form.gstRate} onChange={e=>setForm({...form,gstRate:e.target.value})}>{['0','0.1','0.25','1.5','3','5','12','18','28'].map(r=><option key={r} value={r}>{r}%</option>)}</select></Field>
             <Field label="HSN code"><input value={form.hsnCode} onChange={e=>setForm({...form,hsnCode:e.target.value})} placeholder="Enter applicable HSN"/></Field>
           </div>
-          {editingId && <div className="unit-config">
-            <div className="panel-title"><h3>Purchase & sales units</h3><small>Conversion is measured in the product's base unit ({form.unit}).</small></div>
+          {editingId && <p style={{fontSize:'13px',color:'#64748b',margin:'8px 0'}}>Stock is changed from the Inventory page, so every change is recorded in the movement log.</p>}
+          {editingId && <div className="unit-section">
+            <h3>Extra units</h3>
+            <p className="unit-hint">The base unit above is used for stock. Add other units (e.g. box, carton) with how many base units each contains.</p>
+            {productUnits.length > 0 && <table className="unit-table"><thead><tr><th>Unit</th><th>Used for</th><th>Base qty</th><th></th></tr></thead><tbody>
+              {productUnits.map(u => <tr key={u.id}><td>{u.unitName}</td><td>{u.unitType}</td><td>{u.baseQuantity} {form.unit}</td><td><button type="button" className="secondary-btn" onClick={()=>removeProductUnit(u.id)}>Remove</button></td></tr>)}
+            </tbody></table>}
             <div className="form-grid">
-              <Field label="Unit name"><input value={unitForm.unitName} onChange={e=>setUnitForm({...unitForm,unitName:e.target.value})} placeholder="e.g. 26 kg bag"/></Field>
-              <Field label="Use for"><select value={unitForm.unitType} onChange={e=>setUnitForm({...unitForm,unitType:e.target.value})}><option value="BOTH">Purchase & sales</option><option value="PURCHASE">Purchase only</option><option value="SALE">Sales only</option></select></Field>
-              <Field label={`Equals (${form.unit})`}><input type="number" min="0.000001" step="0.000001" value={unitForm.baseQuantity} onChange={e=>setUnitForm({...unitForm,baseQuantity:e.target.value})}/></Field>
-              <Field label="Purchase price (₹, optional)"><input type="number" min="0" step="0.01" value={unitForm.purchasePrice} onChange={e=>setUnitForm({...unitForm,purchasePrice:e.target.value})}/></Field>
-              <Field label="Selling price (₹, optional)"><input type="number" min="0" step="0.01" value={unitForm.sellingPrice} onChange={e=>setUnitForm({...unitForm,sellingPrice:e.target.value})}/></Field>
-              <div className="form-submit"><button className="secondary-btn" type="button" onClick={addProductUnit}><Plus size={15}/> Add unit</button></div>
+              <Field label="Unit name"><input value={unitForm.unitName} onChange={e=>setUnitForm({...unitForm,unitName:e.target.value})} placeholder="e.g. Box"/></Field>
+              <Field label="Used for"><select value={unitForm.unitType} onChange={e=>setUnitForm({...unitForm,unitType:e.target.value})}><option value="BOTH">Purchase & sale</option><option value="PURCHASE">Purchase only</option><option value="SALE">Sale only</option></select></Field>
+              <Field label={`Base units per 1 ${form.unit||'unit'}`}><input type="number" min="0.000001" step="0.000001" value={unitForm.baseQuantity} onChange={e=>setUnitForm({...unitForm,baseQuantity:e.target.value})}/></Field>
             </div>
-            <div className="unit-list">
-              {productUnits.map(u=><div className="unit-row" key={u.id}><span><b>{u.unitName}</b><small>{u.unitType} · 1 unit = {u.baseQuantity} {form.unit}</small></span><button type="button" className="text-btn" onClick={()=>removeProductUnit(u.id)}>Remove</button></div>)}
-              {!productUnits.length&&<small>No alternate units configured yet.</small>}
-            </div>
+            <button type="button" className="secondary-btn" onClick={addProductUnit} disabled={!unitForm.unitName.trim()}>Add unit</button>
           </div>}
           {error&&<div className="error-banner">{error}</div>}
           <div className="modal-actions"><button type="button" className="secondary-btn" onClick={()=>setShowForm(false)}>Cancel</button><button className="primary-btn" type="submit">Save product</button></div>

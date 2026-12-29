@@ -25,7 +25,11 @@ Java 8 used by other applications on this PC need not be uninstalled. Use JDK 21
 ## Configure database (new/test database recommended)
 Create a PostgreSQL database and application user. Do not point this package at your existing live database for first testing. Set credentials through environment variables; do not use the sample password in production.
 
-PowerShell example:
+Docker is optional. For a local PostgreSQL installation, start its Windows service (for example, `postgresql-x64-16`) and connect as a PostgreSQL administrator to run `database/create-database.sql`. Replace the placeholder password in that script first; it creates the test database `nnmart_v2_test` and user `nnmart_app`.
+
+Alternatively, run the bundled PostgreSQL container with `docker compose up -d postgres` from the project folder. It is available to local database clients at `localhost:5432` (database `nnmart_v2`, user `nnmart_app`); the password is `DB_PASSWORD`, or `password` if unset. If PostgreSQL is already running locally on port 5432, stop it first or change the host-side port mapping in `docker-compose.yml`.
+
+For the local PostgreSQL setup, set these variables in the same PowerShell terminal you use to run the backend:
 ```powershell
 $env:DB_URL = "jdbc:postgresql://localhost:5432/nnmart_v2_test"
 $env:DB_USERNAME = "nnmart_app"

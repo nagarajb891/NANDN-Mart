@@ -1,6 +1,6 @@
 import './Purchases.css'
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, RefreshCw, Search, Eye, X, Trash2, Send, PackageCheck, Ban, ArrowLeft } from 'lucide-react'
+import { Plus, RefreshCw, Search, X, Trash2, Send, PackageCheck, Ban, ArrowLeft } from 'lucide-react'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -104,6 +104,17 @@ export default function Purchases() {
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
+  async function deletePurchase() {
+    if (!selected) return
+    if (!window.confirm(`Delete purchase ${selected.purchaseNumber || ''}? This cannot be undone.`)) return
+    setError(''); setSuccess(''); setBusy(true)
+    try {
+      await api(`/api/purchases/${selected.id}`, { method: 'DELETE' })
+      setSelected(null); setItems([]); setSuccess('Purchase deleted.')
+      await loadPurchases()
+    } catch (e) { setError(e.message) }
+    finally { setBusy(false) }
+  }
   async function cancelPurchase() {
     const reason = cancelReason.trim()
     if (!reason) { setError('Enter a cancellation reason.'); return }
@@ -119,7 +130,7 @@ export default function Purchases() {
   const canEdit = selected?.status === 'DRAFT'
 
   if (selected) return (
-    <div className="purchase-page">
+    <div className="purchase-page content">
       <div className="purchase-heading">
         <div><button className="purchase-back" onClick={() => { setSelected(null); setError(''); setSuccess('') }}><ArrowLeft size={16}/> Back to purchases</button><h2>{selected.purchaseNumber || `Purchase #${selected.id}`}</h2><p>{selectedSupplier} · {selected.purchaseDate || '-'}</p></div>
         <span className={`purchase-status ${String(selected.status || '').toLowerCase()}`}>{selected.status || 'UNKNOWN'}</span>
@@ -151,20 +162,20 @@ export default function Purchases() {
         {(selected.status === 'DRAFT' || selected.status === 'PENDING') && <div className="purchase-cancel"><input placeholder="Reason for cancellation" value={cancelReason} onChange={e => setCancelReason(e.target.value)}/><button className="purchase-danger" disabled={busy} onClick={cancelPurchase}><Ban size={15}/> Cancel purchase</button></div>}
         {selected.status === 'RECEIVED' && <p className="purchase-note">This purchase has been received. Inventory was updated when it was received.</p>}
         {selected.status === 'CANCELLED' && <p className="purchase-note">Cancellation reason: {selected.cancellationReason || 'Not provided'}</p>}
+        {selected.status !== 'RECEIVED' && <button className="purchase-danger" disabled={busy} onClick={deletePurchase}><Trash2 size={15}/> Delete purchase</button>}
       </section>
     </div>
   )
 
   return (
-    <div className="purchase-page">
-      <div className="purchase-heading"><div><h2>Purchases</h2><p>Record supplier purchases, submit them for receiving, and update stock when goods arrive.</p></div><button className="purchase-primary" onClick={() => { setShowCreate(true); setError('') }}><Plus size={17}/> New Purchase</button></div>
+    <div className="purchase-page content">
       {error && <div className="purchase-alert error">{error}</div>}{success && <div className="purchase-alert success">{success}</div>}
       <div className="purchase-summary-grid"><div><span>Total purchases</span><strong>{purchases.length}</strong></div><div><span>Pending receiving</span><strong>{purchases.filter(p => p.status === 'PENDING').length}</strong></div><div><span>Received purchases</span><strong>{purchases.filter(p => p.status === 'RECEIVED').length}</strong></div></div>
       <section className="purchase-card">
-        <div className="purchase-card-title"><div><h3>Purchase register</h3><p>View and manage purchase records.</p></div><button className="purchase-secondary" onClick={loadPurchases} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
+        <div className="purchase-card-title"><div><h3>Purchase register</h3><p>View and manage purchase records.</p></div><div className="purchase-card-actions"><button className="purchase-secondary" onClick={loadPurchases} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="purchase-primary" onClick={() => { setShowCreate(true); setError('') }}><Plus size={15}/> New Purchase</button></div></div>
         <div className="purchase-toolbar"><div className="purchase-search"><Search size={16}/><input placeholder="Search purchase number, supplier or status..." value={search} onChange={e => setSearch(e.target.value)}/></div></div>
-        <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Purchase No.</th><th>Date</th><th>Supplier</th><th>Subtotal</th><th>GST</th><th>Grand total</th><th>Status</th><th>Action</th></tr></thead><tbody>
-          {loading ? <tr><td colSpan="8" className="purchase-empty">Loading purchases...</td></tr> : filtered.length === 0 ? <tr><td colSpan="8" className="purchase-empty">No purchases found. Create your first purchase.</td></tr> : filtered.map(p => <tr key={p.id}><td><strong>{p.purchaseNumber || `PUR-${p.id}`}</strong></td><td>{p.purchaseDate || '-'}</td><td>{p.supplier?.name || p.supplierName || '-'}</td><td>{money(p.subtotal)}</td><td>{money(p.gstAmount)}</td><td><strong>{money(p.grandTotal)}</strong></td><td><span className={`purchase-status ${String(p.status || '').toLowerCase()}`}>{p.status}</span></td><td><button className="purchase-icon" title="View purchase" onClick={() => openPurchase(p)}><Eye size={16}/></button></td></tr>)}
+        <div className="purchase-table-wrap"><table className="purchase-table">        <thead><tr><th>Purchase No.</th><th>Date</th><th>Supplier</th><th>Subtotal</th><th>GST</th><th>Grand total</th><th>Status</th></tr></thead><tbody>
+                  {loading ? <tr><td colSpan="7" className="purchase-empty">Loading purchases...</td></tr> : filtered.length === 0 ? <tr><td colSpan="7" className="purchase-empty">No purchases found. Create your first purchase.</td></tr> : filtered.map(p => <tr key={p.id}><td><button className="purchase-link" title="View purchase details" onClick={() => openPurchase(p)}>{p.purchaseNumber || `PUR-${p.id}`}</button></td><td>{p.purchaseDate || '-'}</td><td>{p.supplier?.name || p.supplierName || '-'}</td><td>{money(p.subtotal)}</td><td>{money(p.gstAmount)}</td><td><strong>{money(p.grandTotal)}</strong></td><td><span className={`purchase-status ${String(p.status || '').toLowerCase()}`}>{p.status}</span></td></tr>)}
         </tbody></table></div>
       </section>
       {showCreate && <div className="purchase-modal-backdrop"><form className="purchase-modal" onSubmit={createDraft}><div className="purchase-modal-head"><div><h3>Create purchase draft</h3><p>Select supplier and purchase date to start.</p></div><button type="button" className="purchase-icon" onClick={() => setShowCreate(false)}><X size={18}/></button></div>

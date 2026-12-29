@@ -1,2 +1,8 @@
 /* Module-specific styles for Products.
    Add styles here without changing styles used by other modules. */
+
+.unit-section { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
+.unit-section h3 { margin: 0 0 4px; font-size: 15px; }
+.unit-hint { margin: 0 0 10px; font-size: 13px; color: #64748b; }
+.unit-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 13px; }
+.unit-table th, .unit-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }

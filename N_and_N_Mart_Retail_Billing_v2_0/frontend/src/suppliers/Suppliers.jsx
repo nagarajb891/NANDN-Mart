@@ -1,7 +1,7 @@
 import './Suppliers.css'
 
 import { useEffect, useState } from 'react'
-import { Plus, Search, Edit, Trash2, X, Users, RefreshCw } from 'lucide-react'
+import { Plus, Search, Edit, Trash2, X, Users, RefreshCw, RotateCcw } from 'lucide-react'
 
 const emptyForm = {
   name: '',
@@ -21,13 +21,29 @@ export default function Suppliers() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [showInactive, setShowInactive] = useState(false)
+  const [counts, setCounts] = useState({ active: 0, inactive: 0 })
 
-  async function loadSuppliers() {
+  async function loadCounts() {
+    const [activeResponse, inactiveResponse] = await Promise.all([
+      fetch('/api/suppliers'),
+      fetch('/api/suppliers/inactive'),
+    ])
+
+    if (!activeResponse.ok || !inactiveResponse.ok) {
+      throw new Error('Unable to load supplier counts')
+    }
+
+    const [active, inactive] = await Promise.all([activeResponse.json(), inactiveResponse.json()])
+    setCounts({ active: active.length, inactive: inactive.length })
+  }
+
+  async function loadSuppliers(inactive = false) {
     setLoading(true)
     setError('')
 
     try {
-      const response = await fetch('/api/suppliers')
+      const response = await fetch(inactive ? '/api/suppliers/inactive' : '/api/suppliers')
 
       if (!response.ok) {
         throw new Error('Unable to load suppliers')
@@ -35,6 +51,7 @@ export default function Suppliers() {
 
       const data = await response.json()
       setSuppliers(data)
+      await loadCounts()
     } catch (err) {
       setError(err.message || 'Error loading suppliers')
     } finally {
@@ -45,6 +62,13 @@ export default function Suppliers() {
   useEffect(() => {
     loadSuppliers()
   }, [])
+
+  useEffect(() => {
+    if (!success) return undefined
+
+    const timer = setTimeout(() => setSuccess(''), 4000)
+    return () => clearTimeout(timer)
+  }, [success])
 
   function openAddForm() {
     setEditingId(null)
@@ -87,6 +111,11 @@ export default function Suppliers() {
       return
     }
 
+    if (!form.phone.trim()) {
+      setError('Phone number is required')
+      return
+    }
+
     const url = editingId
       ? `/api/suppliers/${editingId}`
       : '/api/suppliers'
@@ -120,7 +149,7 @@ export default function Suppliers() {
         ? 'Supplier updated successfully'
         : 'Supplier added successfully')
 
-      await loadSuppliers()
+      await loadSuppliers(showInactive)
     } catch (err) {
       setError(err.message || 'Error saving supplier')
     }
@@ -146,9 +175,42 @@ export default function Suppliers() {
       }
 
       setSuccess('Supplier deactivated successfully')
-      await loadSuppliers()
+      await loadSuppliers(showInactive)
     } catch (err) {
       setError(err.message || 'Error deactivating supplier')
+    }
+  }
+
+  async function toggleInactive() {
+    const next = !showInactive
+    setShowInactive(next)
+    await loadSuppliers(next)
+  }
+
+  async function activateSupplier(supplier) {
+    const confirmed = window.confirm(
+      `Are you sure you want to activate ${supplier.name}?`
+    )
+
+    if (!confirmed) return
+
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await fetch(`/api/suppliers/${supplier.id}/activate`, {
+        method: 'PUT'
+      })
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.message || 'Unable to activate supplier')
+      }
+
+      setSuccess('Supplier activated successfully')
+      await loadSuppliers(showInactive)
+    } catch (err) {
+      setError(err.message || 'Error activating supplier')
     }
   }
 
@@ -159,25 +221,15 @@ export default function Suppliers() {
       (supplier.name || '').toLowerCase().includes(text) ||
       (supplier.contactPerson || '').toLowerCase().includes(text) ||
       (supplier.phone || '').toLowerCase().includes(text) ||
-      (supplier.gstin || '').toLowerCase().includes(text)
+      (supplier.email || '').toLowerCase().includes(text) ||
+      (supplier.gstin || '').toLowerCase().includes(text) ||
+      (supplier.address || '').toLowerCase().includes(text)
     )
   })
 
   return (
-    <div className="page-container">
-      <div className="page-header">
-        <div>
-          <h2>Suppliers</h2>
-          <p>Manage your suppliers and their contact information.</p>
-        </div>
-
-        <button className="primary-btn" onClick={openAddForm}>
-          <Plus size={17} />
-          Add Supplier
-        </button>
-      </div>
-
-      {error && (
+    <div className="content page-container">
+      {error && !showForm && (
         <div className="error-message">
           {error}
         </div>
@@ -190,14 +242,25 @@ export default function Suppliers() {
       )}
 
       <div className="stats-grid">
-        <div className="stat-card">
+        <div className="stat-card supplier-counts">
           <div className="stat-icon">
             <Users size={22} />
           </div>
-          <div>
-            <p>Total Active Suppliers</p>
-            <h3>{suppliers.length}</h3>
+          <div className="count-group">
+            <div>
+              <p>Active Suppliers</p>
+              <h3>{counts.active}</h3>
+            </div>
+            <div>
+              <p>Inactive Suppliers</p>
+              <h3>{counts.inactive}</h3>
+            </div>
           </div>
+
+          <button className="primary-btn" onClick={openAddForm}>
+            <Plus size={17} />
+            Add Supplier
+          </button>
         </div>
       </div>
 
@@ -207,25 +270,37 @@ export default function Suppliers() {
             <h3>Supplier Directory</h3>
             <p>View and manage your suppliers.</p>
           </div>
-
-          <button
-            className="secondary-btn"
-            onClick={loadSuppliers}
-            disabled={loading}
-          >
-            <RefreshCw size={15} />
-            Refresh
-          </button>
         </div>
 
-        <div className="search-box">
-          <Search size={17} />
-          <input
-            type="text"
-            placeholder="Search by name, contact, phone or GSTIN..."
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-          />
+        <div className="supplier-toolbar">
+          <div className="search-box">
+            <Search size={17} />
+            <input
+              type="text"
+              placeholder="Search by name, contact, phone, email, GSTIN or address..."
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+            />
+          </div>
+
+          <div className="supplier-toolbar-actions">
+            <button
+              className="secondary-btn"
+              onClick={() => loadSuppliers(showInactive)}
+              disabled={loading}
+            >
+              <RefreshCw size={15} />
+              Refresh
+            </button>
+
+            <button
+              className="secondary-btn"
+              onClick={toggleInactive}
+              disabled={loading}
+            >
+              {showInactive ? 'Show active suppliers' : 'Show inactive suppliers'}
+            </button>
+          </div>
         </div>
 
         <div className="table-wrapper">
@@ -249,7 +324,9 @@ export default function Suppliers() {
                 </tr>
               ) : filteredSuppliers.length === 0 ? (
                 <tr>
-                  <td colSpan="7">No suppliers found.</td>
+                  <td colSpan="7">
+                    {showInactive ? 'No inactive suppliers found.' : 'No suppliers found.'}
+                  </td>
                 </tr>
               ) : (
                 filteredSuppliers.map(supplier => (
@@ -270,13 +347,23 @@ export default function Suppliers() {
                           <Edit size={16} />
                         </button>
 
-                        <button
-                          className="icon-btn danger"
-                          title="Deactivate supplier"
-                          onClick={() => deactivateSupplier(supplier)}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {showInactive ? (
+                          <button
+                            className="icon-btn"
+                            title="Activate supplier"
+                            onClick={() => activateSupplier(supplier)}
+                          >
+                            <RotateCcw size={16} />
+                          </button>
+                        ) : (
+                          <button
+                            className="icon-btn danger"
+                            title="Deactivate supplier"
+                            onClick={() => deactivateSupplier(supplier)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -314,6 +401,7 @@ export default function Suppliers() {
                     value={form.name}
                     onChange={handleChange}
                     placeholder="Enter supplier name"
+                    maxLength={150}
                     required
                   />
                 </div>
@@ -325,16 +413,19 @@ export default function Suppliers() {
                     value={form.contactPerson}
                     onChange={handleChange}
                     placeholder="Enter contact person"
+                    maxLength={100}
                   />
                 </div>
 
                 <div className="form-group">
-                  <label>Phone Number</label>
+                  <label>Phone Number *</label>
                   <input
                     name="phone"
                     value={form.phone}
                     onChange={handleChange}
                     placeholder="Enter phone number"
+                    maxLength={20}
+                    required
                   />
                 </div>
 
@@ -346,6 +437,7 @@ export default function Suppliers() {
                     value={form.email}
                     onChange={handleChange}
                     placeholder="Enter email address"
+                    maxLength={150}
                   />
                 </div>
 
@@ -356,6 +448,7 @@ export default function Suppliers() {
                     value={form.gstin}
                     onChange={handleChange}
                     placeholder="Enter GSTIN"
+                    maxLength={15}
                   />
                 </div>
 
@@ -366,6 +459,7 @@ export default function Suppliers() {
                     value={form.address}
                     onChange={handleChange}
                     placeholder="Enter supplier address"
+                    maxLength={500}
                     rows="3"
                   />
                 </div>

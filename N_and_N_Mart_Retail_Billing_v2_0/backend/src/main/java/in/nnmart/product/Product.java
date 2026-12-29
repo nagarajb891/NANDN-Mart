@@ -2,6 +2,7 @@ package in.nnmart.product;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.*;
 public class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Long id;
 
     @NotBlank
@@ -67,9 +69,11 @@ public class Product {
     private boolean active = true;
 
     @Column(nullable = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
     @Column(nullable = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private OffsetDateTime updatedAt = OffsetDateTime.now();
 
     @PreUpdate

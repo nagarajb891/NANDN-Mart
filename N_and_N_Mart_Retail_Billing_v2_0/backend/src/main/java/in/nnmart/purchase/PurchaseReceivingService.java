@@ -73,7 +73,7 @@ public class PurchaseReceivingService {
 
 		for (PurchaseItem item : items) {
 
-			Product product = products.findById(item.getProduct().getId())
+			Product product = products.findByIdForUpdate(item.getProduct().getId())
 					.orElseThrow(() -> new ResponseStatusException(
 							HttpStatus.NOT_FOUND, "Product not found"));
 
@@ -155,6 +155,23 @@ public class PurchaseReceivingService {
 		purchases.save(purchase);
 	}
 
+
+	@Transactional
+	public void deletePurchase(Long purchaseId) {
+
+		Purchase purchase = purchases.findById(purchaseId)
+				.orElseThrow(() -> new ResponseStatusException(
+						HttpStatus.NOT_FOUND, "Purchase not found"));
+
+		if ("RECEIVED".equalsIgnoreCase(purchase.getStatus())) {
+			throw new ResponseStatusException(
+					HttpStatus.CONFLICT,
+					"Received purchases cannot be deleted because stock was already updated");
+		}
+
+		purchaseItems.deleteAll(purchaseItems.findByPurchase_IdOrderByIdAsc(purchaseId));
+		purchases.delete(purchase);
+	}
 
 	@Transactional
 	public void cancelPurchase(Long purchaseId, String reason) {

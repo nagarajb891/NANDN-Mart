@@ -4,10 +4,13 @@ import Dashboard from './dashboard/Dashboard'
 import Products from './products/Products'
 import Inventory from './inventory/Inventory'
 import Suppliers from './suppliers/Suppliers'
+import Customers from './customers/Customers'
+import Payments from './customers/Payments'
 import Purchases from './purchases/Purchases'
+import Billing from './billing/Billing'
 import PlaceholderPage from './components/PlaceholderPage'
 
-const initialForm = { sku:'', name:'', category:'', unit:'pcs', purchasePrice:'0', sellingPrice:'0', gstRate:'0', hsnCode:'', totalStock:'0', availableStock:'0' }
+const initialForm = { sku:'', name:'', category:'', unit:'pcs', purchasePrice:'0', sellingPrice:'0', gstRate:'0', hsnCode:'', availableStock:'0' }
 
 export default function App() {
   const [page,setPage]=useState('Dashboard')
@@ -28,6 +31,7 @@ export default function App() {
   const [selectedUnitId,setSelectedUnitId]=useState('BASE')
   const [inventoryMessage,setInventoryMessage]=useState('')
   const [movements,setMovements]=useState([])
+  const [movementProductId,setMovementProductId]=useState('')
 
   async function loadProducts() {
     setLoading(true); setError('')
@@ -42,7 +46,10 @@ export default function App() {
     try { const r=await fetch('/api/products/inactive'); if(!r.ok) throw new Error('Could not load inactive products'); setInactiveProducts(await r.json()) }
     catch(e){setError(e.message)}
   }
-  async function loadMovements() { const r=await fetch('/api/inventory/movements'); if(r.ok)setMovements(await r.json()) }
+  async function loadMovements(productId=movementProductId) {
+    try { setMovementProductId(productId); const r=await fetch(`/api/inventory/movements${productId?`?productId=${productId}`:''}`); if(!r.ok) throw new Error('Could not load stock movements'); setMovements(await r.json()) }
+    catch(e){setInventoryMessage(e.message)}
+  }
   useEffect(()=>{loadProducts();loadSuppliers()},[])
   const filtered=useMemo(()=>{const source=showInactive?inactiveProducts:products;return source.filter(p=>`${p.name} ${p.sku} ${p.category||''}`.toLowerCase().includes(search.toLowerCase()))},[products,inactiveProducts,showInactive,search])
 
@@ -50,16 +57,17 @@ export default function App() {
   async function openEdit(p){
     setEditingId(p.id);setProductUnits([]);setUnitForm({unitName:'',unitType:'BOTH',baseQuantity:'1',purchasePrice:'',sellingPrice:''})
     try{const r=await fetch(`/api/products/${p.id}/units`);if(r.ok)setProductUnits(await r.json())}catch{}
-    setForm({sku:p.sku,name:p.name,category:p.category||'',unit:p.unit,purchasePrice:p.purchasePrice,sellingPrice:p.sellingPrice,gstRate:p.gstRate,hsnCode:p.hsnCode||'',totalStock:p.totalStock??0,availableStock:p.availableStock??0})
+    setForm({sku:p.sku,name:p.name,category:p.category||'',unit:p.unit,purchasePrice:p.purchasePrice,sellingPrice:p.sellingPrice,gstRate:p.gstRate,hsnCode:p.hsnCode||'',availableStock:'0'})
     setShowForm(true);setError('')
   }
   async function saveProduct(e){
     e.preventDefault();setError('')
-    const payload={...form,purchasePrice:Number(form.purchasePrice),sellingPrice:Number(form.sellingPrice),gstRate:Number(form.gstRate),totalStock:Number(form.totalStock),availableStock:Number(form.availableStock),active:true}
+    const {availableStock:openingStock,...formFields}=form
+    const payload={...formFields,sku:form.sku.trim(),name:form.name.trim(),hsnCode:form.hsnCode.trim(),purchasePrice:Number(form.purchasePrice),sellingPrice:Number(form.sellingPrice),gstRate:Number(form.gstRate),...(editingId?{}:{availableStock:Number(openingStock)})}
     try{
       const r=await fetch(editingId?`/api/products/${editingId}`:'/api/products',{method:editingId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
       if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.message||`Save failed (${r.status})`)}
-      setShowForm(false);setForm(initialForm);setEditingId(null);await loadProducts()
+      setShowForm(false);setForm(initialForm);setEditingId(null);await(showInactive?loadInactiveProducts():loadProducts())
     }catch(e){setError(e.message)}
   }
   async function deactivateProduct(p){
@@ -84,20 +92,26 @@ export default function App() {
   }
   async function saveAdjustment(e){
     e.preventDefault();setInventoryMessage('')
-    const unit=inventoryUnits.find(u=>String(u.id)===selectedUnitId)
-    const multiplier=selectedUnitId==='BASE'?1:Number(unit?.baseQuantity||1)
-    const r=await fetch('/api/inventory/adjustments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...adjustment,productId:Number(adjustment.productId),quantity:Number(adjustment.quantity)*multiplier})})
-    if(!r.ok){const b=await r.json().catch(()=>({}));setInventoryMessage(b.message||'Adjustment failed');return}
-    setInventoryMessage('Stock adjustment saved.');setAdjustment({productId:'',direction:'ADD',quantity:'',reason:''});setInventoryUnits([]);setSelectedUnitId('BASE');await loadProducts();await loadMovements()
+    try{
+      const unit=inventoryUnits.find(u=>String(u.id)===selectedUnitId)
+      const multiplier=selectedUnitId==='BASE'?1:Number(unit?.baseQuantity||1)
+      const quantity=Number((Number(adjustment.quantity)*multiplier).toFixed(3))
+      const r=await fetch('/api/inventory/adjustments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...adjustment,productId:Number(adjustment.productId),quantity})})
+      if(!r.ok){const b=await r.json().catch(()=>({}));setInventoryMessage(b.message||'Adjustment failed');return}
+      setInventoryMessage('Stock adjustment saved.');setAdjustment({productId:'',direction:'ADD',quantity:'',reason:''});setInventoryUnits([]);setSelectedUnitId('BASE');await loadProducts();await loadMovements()
+    }catch{setInventoryMessage('Could not reach the server. Is the backend running?')}
   }
   function navigate(label){setPage(label);setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts()}}
 
   return <MainLayout page={page} onNavigate={navigate}>
     {page==='Dashboard'&&<Dashboard products={products} supplierCount={supplierCount} onNavigate={navigate}/>}
     {page==='Products'&&<Products products={products} showInactive={showInactive} setShowInactive={setShowInactive} search={search} setSearch={setSearch} filtered={filtered} loading={loading} error={error} loadProducts={loadProducts} loadInactiveProducts={loadInactiveProducts} openNew={openNew} openEdit={openEdit} activateProduct={activateProduct} deactivateProduct={deactivateProduct} showForm={showForm} setShowForm={setShowForm} editingId={editingId} form={form} setForm={setForm} saveProduct={saveProduct} productUnits={productUnits} unitForm={unitForm} setUnitForm={setUnitForm} addProductUnit={addProductUnit} removeProductUnit={removeProductUnit}/>}
-    {page==='Inventory'&&<Inventory products={products} movements={movements} loadProducts={loadProducts} loadMovements={loadMovements} adjustment={adjustment} setAdjustment={setAdjustment} inventoryUnits={inventoryUnits} setInventoryUnits={setInventoryUnits} selectedUnitId={selectedUnitId} setSelectedUnitId={setSelectedUnitId} saveAdjustment={saveAdjustment} inventoryMessage={inventoryMessage}/>}
+    {page==='Inventory'&&<Inventory products={products} movements={movements} loadProducts={loadProducts} loadMovements={loadMovements} movementProductId={movementProductId} adjustment={adjustment} setAdjustment={setAdjustment} inventoryUnits={inventoryUnits} setInventoryUnits={setInventoryUnits} selectedUnitId={selectedUnitId} setSelectedUnitId={setSelectedUnitId} saveAdjustment={saveAdjustment} inventoryMessage={inventoryMessage}/>}
     {page==='Suppliers'&&<Suppliers/>}
+    {page==='Customers'&&<Customers/>}
+    {page==='Payments'&&<Payments/>}
     {page==='Purchases'&&<Purchases/>}
-    {!['Dashboard','Products','Inventory','Suppliers','Purchases'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    {page==='Billing / POS'&&<Billing/>}
+    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
   </MainLayout>
 }
