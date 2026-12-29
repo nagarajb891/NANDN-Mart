@@ -1,0 +1,9 @@
+N&N MART VERSION 2.0 — PACKAGE STATUS
+
+Distribution: clean/no product data. Product seed JSON and opening-stock CSV are excluded. OpeningStockLoader is deliberately a no-op so startup does not expect a product seed file.
+
+Included: existing V1.1 product CRUD, alternate-unit configuration, inventory direct adjustments and movement history, and invoice PDF preview.
+
+Not complete: full POS, purchase receiving, pack/loose inventory, manager-authorised negative stock, customer credit ledger, supplier/customer workflows, reports, employee authentication/permissions, barcode integration, and production deployment hardening.
+
+Do not use for live tax invoices. Verify in a separate test database.
