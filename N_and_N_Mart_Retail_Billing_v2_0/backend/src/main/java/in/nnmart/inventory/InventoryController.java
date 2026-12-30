@@ -3,9 +3,14 @@ package in.nnmart.inventory;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -32,8 +37,13 @@ public class InventoryController {
     }
 
     @GetMapping("/movements")
-    public List<StockMovement> movements() {
-        return movements.findTop200ByOrderByCreatedAtDesc();
+    public List<StockMovement> movements(
+            @RequestParam(name = "productId", required = false) Long productId,
+            @RequestParam(name = "limit", defaultValue = "200") int limit) {
+        PageRequest page = PageRequest.of(0, Math.clamp(limit, 1, 1000));
+        return productId == null
+                ? movements.findAllByOrderByCreatedAtDesc(page)
+                : movements.findByProduct_IdOrderByCreatedAtDesc(productId, page);
     }
 
     @GetMapping("/products/{productId}/movements")
@@ -47,9 +57,15 @@ public class InventoryController {
     @Transactional
     public StockMovement adjust(@Valid @RequestBody AdjustmentRequest r) {
 
-        Product p = products.findById(r.productId())
+        Product p = products.findByIdForUpdate(r.productId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Product not found"));
+
+        if (!p.isActive()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Product is inactive. Activate it before adjusting stock");
+        }
 
         BigDecimal quantity = r.quantity();
         BigDecimal previous = p.getAvailableStock();
@@ -68,7 +84,7 @@ public class InventoryController {
 
             batches.save(batch);
 
-        } else if ("REMOVE".equals(r.direction())) {
+        } else {
 
             next = previous.subtract(quantity);
 
@@ -110,11 +126,6 @@ public class InventoryController {
 
                 remainingToRemove = remainingToRemove.subtract(deduction);
             }
-
-        } else {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Direction must be ADD or REMOVE");
         }
 
         p.setAvailableStock(next);
@@ -133,8 +144,22 @@ public class InventoryController {
 
     public record AdjustmentRequest(
             @NotNull Long productId,
-            @NotNull @DecimalMin("0.001") BigDecimal quantity,
-            @NotBlank String direction,
+            @NotNull @DecimalMin("0.001") @Digits(integer = 11, fraction = 3) BigDecimal quantity,
+            @NotBlank @Pattern(regexp = "ADD|REMOVE", message = "Direction must be ADD or REMOVE") String direction,
             @NotBlank @Size(max = 300) String reason) {
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", ex.getReason() == null ? "Request failed" : ex.getReason()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(FieldError::getDefaultMessage)
+                .orElse("Invalid adjustment data");
+        return ResponseEntity.badRequest().body(Map.of("message", message));
     }
 }

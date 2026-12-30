@@ -1,34 +1,37 @@
 package in.nnmart.product;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import in.nnmart.inventory.InventoryBatchService;
 import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
     private final ProductRepository products;
+    private final InventoryBatchService inventoryBatches;
 
-    public ProductController(ProductRepository products) {
+    public ProductController(ProductRepository products, InventoryBatchService inventoryBatches) {
         this.products = products;
+        this.inventoryBatches = inventoryBatches;
     }
 
     @GetMapping
     public List<Product> list() {
-        return products.findAll().stream()
-            .filter(Product::isActive)
-            .sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
-            .toList();
+        return products.findByActiveTrueOrderByNameAsc();
     }
-    
+
     @GetMapping("/inactive")
     public List<Product> listInactive() {
-        return products.findAll().stream()
-            .filter(p -> !p.isActive())
-            .sorted((a, b) -> a.getName().compareToIgnoreCase(b.getName()))
-            .toList();
+        return products.findByActiveFalseOrderByNameAsc();
     }
 
     @GetMapping("/{id}")
@@ -39,30 +42,38 @@ public class ProductController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
     public Product create(@Valid @RequestBody Product product) {
-        if (products.existsBySkuIgnoreCase(product.getSku())) {
+        String sku = product.getSku().trim();
+        if (products.existsBySkuIgnoreCase(sku)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU already exists");
         }
-        return products.save(product);
+        BigDecimal openingStock = product.getAvailableStock();
+        product.setSku(sku);
+        product.setTotalStock(BigDecimal.ZERO);
+        product.setAvailableStock(BigDecimal.ZERO);
+        Product saved = products.save(product);
+        if (openingStock.signum() > 0) {
+            inventoryBatches.recordOpeningStock(saved, openingStock);
+        }
+        return saved;
     }
 
     @PutMapping("/{id}")
     public Product update(@PathVariable("id") Long id, @Valid @RequestBody Product input) {
         Product current = get(id);
-        if (products.existsBySkuIgnoreCaseAndIdNot(input.getSku(), id)) {
+        String sku = input.getSku().trim();
+        if (products.existsBySkuIgnoreCaseAndIdNot(sku, id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU already exists");
         }
-        current.setSku(input.getSku());
+        current.setSku(sku);
         current.setName(input.getName());
         current.setCategory(input.getCategory());
         current.setUnit(input.getUnit());
-        current.setTotalStock(input.getTotalStock());
-        current.setAvailableStock(input.getAvailableStock());
         current.setPurchasePrice(input.getPurchasePrice());
         current.setSellingPrice(input.getSellingPrice());
         current.setGstRate(input.getGstRate());
         current.setHsnCode(input.getHsnCode());
-        current.setActive(input.isActive());
         return products.save(current);
     }
 
@@ -79,5 +90,19 @@ public class ProductController {
         Product current = get(id);
         current.setActive(true);
         return products.save(current);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", ex.getReason() == null ? "Request failed" : ex.getReason()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+            .findFirst()
+            .map(FieldError::getDefaultMessage)
+            .orElse("Invalid product data");
+        return ResponseEntity.badRequest().body(Map.of("message", message));
     }
 }

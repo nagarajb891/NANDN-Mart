@@ -15,7 +15,7 @@ public class StockMovement {
  @Column(nullable=false) private OffsetDateTime createdAt=OffsetDateTime.now();
  protected StockMovement() {}
  public StockMovement(Product p,String type,BigDecimal qty,BigDecimal previous,BigDecimal next,String reason){product=p;movementType=type;quantityBase=qty;previousStock=previous;newStock=next;this.reason=reason;}
- public Long getId(){return id;} public Long getProductId(){return product.getId();} public String getProductName(){return product.getName();}
+ public Long getId(){return id;} public Long getProductId(){return product.getId();} public String getProductName(){return product.getName();} public String getProductUnit(){return product.getUnit();}
  public String getMovementType(){return movementType;} public BigDecimal getQuantityBase(){return quantityBase;}
  public BigDecimal getPreviousStock(){return previousStock;} public BigDecimal getNewStock(){return newStock;}
  public String getReason(){return reason;} public OffsetDateTime getCreatedAt(){return createdAt;}
