@@ -8,12 +8,16 @@ import Customers from './customers/Customers'
 import Payments from './customers/Payments'
 import Purchases from './purchases/Purchases'
 import Billing from './billing/Billing'
+import Expenses from './expenses/Expenses'
 import PlaceholderPage from './components/PlaceholderPage'
 
 const initialForm = { sku:'', name:'', category:'', unit:'pcs', purchasePrice:'0', sellingPrice:'0', gstRate:'0', hsnCode:'', availableStock:'0' }
 
+const pagePaths = { Expenses: '/expenses' }
+const pageFromPath = pathname => Object.keys(pagePaths).find(label => pagePaths[label] === pathname.replace(/\/$/, '')) || 'Dashboard'
+
 export default function App() {
-  const [page,setPage]=useState('Dashboard')
+  const [page,setPage]=useState(() => pageFromPath(window.location.pathname))
   const [products,setProducts]=useState([])
   const [supplierCount,setSupplierCount]=useState(0)
   const [inactiveProducts,setInactiveProducts]=useState([])
@@ -101,7 +105,8 @@ export default function App() {
       setInventoryMessage('Stock adjustment saved.');setAdjustment({productId:'',direction:'ADD',quantity:'',reason:''});setInventoryUnits([]);setSelectedUnitId('BASE');await loadProducts();await loadMovements()
     }catch{setInventoryMessage('Could not reach the server. Is the backend running?')}
   }
-  function navigate(label){setPage(label);setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts()}}
+  function navigate(label){setPage(label);window.history.pushState({},'',pagePaths[label]||'/');setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts()}}
+  useEffect(()=>{const onPop=()=>setPage(pageFromPath(window.location.pathname));window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop)},[])
 
   return <MainLayout page={page} onNavigate={navigate}>
     {page==='Dashboard'&&<Dashboard products={products} supplierCount={supplierCount} onNavigate={navigate}/>}
@@ -112,6 +117,7 @@ export default function App() {
     {page==='Payments'&&<Payments/>}
     {page==='Purchases'&&<Purchases/>}
     {page==='Billing / POS'&&<Billing/>}
-    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    {page==='Expenses'&&<Expenses/>}
+    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Expenses'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
   </MainLayout>
 }

@@ -16,6 +16,25 @@
   margin-left: auto;
 }
 
+/* Keep the page size constant: the message slot and the directory table
+   have fixed sizes, so adding rows scrolls inside the table instead of
+   stretching the page. */
+.customer-messages {
+  min-height: 56px;
+}
+
+.customers-page .customer-directory {
+  height: 420px;
+  overflow: auto;
+}
+
+.customers-page .customer-directory thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 1;
+}
+
 .balance-due {
   color: #b91c1c;
   font-weight: 600;

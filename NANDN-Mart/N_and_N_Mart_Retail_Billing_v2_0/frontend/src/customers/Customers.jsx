@@ -330,7 +330,7 @@ export default function Customers() {
   )
 
   return (
-    <div className="content page-container">
+    <div className="content page-container customers-page">
       <div className="page-header">
         <button className="primary-btn" onClick={openAddForm}>
           <Plus size={17} />
@@ -338,13 +338,16 @@ export default function Customers() {
         </button>
       </div>
 
-      {error && !showForm && !ledgerCustomer && (
-        <div className="error-message">{error}</div>
-      )}
+      {/* Fixed-height slot so showing or hiding a message doesn't shift the page */}
+      <div className="customer-messages">
+        {error && !showForm && !ledgerCustomer && (
+          <div className="error-message">{error}</div>
+        )}
 
-      {success && (
-        <div className="success-message">{success}</div>
-      )}
+        {success && (
+          <div className="success-message">{success}</div>
+        )}
+      </div>
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -399,7 +402,7 @@ export default function Customers() {
           </div>
         </div>
 
-        <div className="table-wrapper">
+        <div className="table-wrapper customer-directory">
           <table className="data-table">
             <thead>
               <tr>
