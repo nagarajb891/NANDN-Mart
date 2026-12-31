@@ -7,18 +7,40 @@ const pageSubtitles = {
   Purchases: 'Record supplier purchases, submit them for receiving, and update stock when goods arrive.',
   'Billing / POS': 'Create customer bills from products, record the payment and track the balance.',
   Expenses: 'Record shop expenses, track recurring bills and review monthly reports.',
+  Access: 'Add staff and owners, change their roles, and turn their login access on or off.',
 }
-const nav = [['Dashboard', LayoutDashboard], ['Billing / POS', ReceiptText], ['Products', Package], ['Inventory', Boxes], ['Purchases', ShoppingCart], ['Customers', Users], ['Payments', CreditCard], ['Suppliers', Truck], ['Expenses', Wallet], ['Employees', UserRound], ['Reports', ChartNoAxesCombined], ['Settings', Settings]]
+const nav = [
+  { label: 'Dashboard', Icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'Billing / POS', Icon: ReceiptText, permission: 'billing.view' },
+  { label: 'Products', Icon: Package, permission: 'inventory.products.view' },
+  { label: 'Inventory', Icon: Boxes, permission: 'inventory.stock.view' },
+  { label: 'Purchases', Icon: ShoppingCart, permission: 'purchases.view' },
+  { label: 'Customers', Icon: Users, permission: 'customers.view' },
+  { label: 'Payments', Icon: CreditCard, permission: 'billing.view' },
+  { label: 'Suppliers', Icon: Truck, permission: 'suppliers.view' },
+  { label: 'Expenses', Icon: Wallet, permission: 'expenses.view' },
+  { label: 'Access', Icon: UserRound, permission: 'access.view' },
+  { label: 'Reports', Icon: ChartNoAxesCombined, permission: 'reports.operational.view' },
+  { label: 'Settings', Icon: Settings, permission: null },
+]
+
+export function canOpenPage(label, can) {
+  const item = nav.find(entry => entry.label === label)
+  return !item || !item.permission || can(item.permission)
+}
+
 export default function MainLayout({ page, onNavigate, children }) {
   const subtitle = pageSubtitles[page]
-  const { user, logout } = useAuth()
+  const { user, can, logout } = useAuth()
   const initial = (user?.displayName || user?.username || 'A').charAt(0).toUpperCase()
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">N&N</div><div><b>N&N MART</b><small>RETAIL MANAGEMENT</small></div></div>
       <div className="shop-status"><span className="status-dot" /> Offline-ready workspace</div>
-      <div className="nav-label">WORKSPACE</div>
-      {nav.map(([label, Icon]) => <button key={label} className={`nav-item ${page === label ? 'active' : ''}`} onClick={() => onNavigate(label)}><Icon size={18} /><span>{label}</span></button>)}
+      <nav className="sidebar-nav">
+        <div className="nav-label">WORKSPACE</div>
+        {nav.filter(item => canOpenPage(item.label, can)).map(({ label, Icon }) => <button key={label} className={`nav-item ${page === label ? 'active' : ''}`} onClick={() => onNavigate(label)}><Icon size={18} /><span>{label}</span></button>)}
+      </nav>
       <div className="sidebar-footer"><div className="avatar">{initial}</div><div><b>{user?.displayName || 'Signed in'}</b><small>{user?.role === 'OWNER' ? 'Owner' : 'Staff'}</small></div><button type="button" className="sidebar-logout" onClick={logout} title="Sign out" aria-label="Sign out"><LogOut size={16} /></button></div>
     </aside>
     <main className="main">

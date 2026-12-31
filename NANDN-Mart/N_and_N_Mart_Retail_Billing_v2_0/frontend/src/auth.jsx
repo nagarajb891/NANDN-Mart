@@ -38,46 +38,68 @@ export function installAuthFetch() {
   }
 }
 
-async function requestCurrentUser(credentials) {
-  const response = await window.fetch('/api/auth/me', {
-    headers: { Authorization: `Basic ${credentials}` },
-  })
+// Returns the permission codes for the signed-in user, or null when the
+// permissions endpoint is unavailable. The null case falls back to the legacy
+// OWNER role for display only; the backend still enforces every request.
+async function requestPermissions(headers) {
+  try {
+    const response = await window.fetch('/api/auth/me/permissions', { headers })
+    if (!response.ok) return null
+    const body = await response.json()
+    return body.map(item => (typeof item === 'string' ? item : item.code))
+  } catch {
+    return null
+  }
+}
+
+async function requestSession(credentials) {
+  const headers = { Authorization: `Basic ${credentials}` }
+  const response = await window.fetch('/api/auth/me', { headers })
   if (!response.ok) throw new Error('Invalid username or password.')
-  return response.json()
+  const user = await response.json()
+  const permissions = await requestPermissions(headers)
+  return { user, permissions }
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [session, setSession] = useState(null)
   const [checking, setChecking] = useState(() => Boolean(readStoredCredentials()))
+  const user = session?.user ?? null
 
   useEffect(() => {
     const credentials = readStoredCredentials()
     if (!credentials) return
-    requestCurrentUser(credentials)
-      .then(setUser)
+    requestSession(credentials)
+      .then(setSession)
       .catch(() => sessionStorage.removeItem(STORAGE_KEY))
       .finally(() => setChecking(false))
   }, [])
 
   useEffect(() => {
-    const onLogout = () => setUser(null)
+    const onLogout = () => setSession(null)
     window.addEventListener(LOGOUT_EVENT, onLogout)
     return () => window.removeEventListener(LOGOUT_EVENT, onLogout)
   }, [])
 
   async function login(username, password) {
     const credentials = btoa(`${username}:${password}`)
-    const currentUser = await requestCurrentUser(credentials)
+    const nextSession = await requestSession(credentials)
     sessionStorage.setItem(STORAGE_KEY, credentials)
-    setUser(currentUser)
+    setSession(nextSession)
   }
 
   function logout() {
     sessionStorage.removeItem(STORAGE_KEY)
-    setUser(null)
+    setSession(null)
   }
 
-  return <AuthContext.Provider value={{ user, checking, login, logout }}>{children}</AuthContext.Provider>
+  function can(permissionCode) {
+    if (!session) return false
+    if (session.permissions === null) return session.user.role === 'OWNER'
+    return session.permissions.includes(permissionCode)
+  }
+
+  return <AuthContext.Provider value={{ user, permissions: session?.permissions ?? null, can, checking, login, logout }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

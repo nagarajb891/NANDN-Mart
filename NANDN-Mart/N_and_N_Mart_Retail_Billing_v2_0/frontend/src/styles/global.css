@@ -29,6 +29,8 @@ button,
 }
 
 /* Sidebar navigation */
+.sidebar-nav{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+.sidebar-nav::-webkit-scrollbar{display:none}
 .nav-item {
     width: 100%;
     min-height: 40px;

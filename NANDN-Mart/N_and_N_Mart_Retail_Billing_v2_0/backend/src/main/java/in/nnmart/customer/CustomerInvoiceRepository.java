@@ -1,5 +1,6 @@
 package in.nnmart.customer;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,9 @@ import org.springframework.data.repository.query.Param;
 public interface CustomerInvoiceRepository extends JpaRepository<CustomerInvoice, Long> {
 
     List<CustomerInvoice> findByCustomer_IdOrderByCreatedAtAscIdAsc(Long customerId);
+
+    List<CustomerInvoice> findByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDescIdDesc(
+            OffsetDateTime from, OffsetDateTime to);
 
     boolean existsByInvoiceNumber(String invoiceNumber);
 

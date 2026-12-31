@@ -21,6 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import in.nnmart.payments.PaymentHistoryResponse;
 import in.nnmart.payments.PaymentRequest;
+import in.nnmart.product.Product;
+import in.nnmart.product.ProductRepository;
+import in.nnmart.product.ProductUnitRepository;
 
 import jakarta.validation.Valid;
 
@@ -31,12 +34,17 @@ public class CustomerController {
     private final CustomerRepository customers;
     private final CustomerLedgerRepository ledger;
     private final CustomerInvoiceRepository invoices;
+    private final ProductRepository products;
+    private final ProductUnitRepository productUnits;
 
     public CustomerController(CustomerRepository customers, CustomerLedgerRepository ledger,
-            CustomerInvoiceRepository invoices) {
+            CustomerInvoiceRepository invoices, ProductRepository products,
+            ProductUnitRepository productUnits) {
         this.customers = customers;
         this.ledger = ledger;
         this.invoices = invoices;
+        this.products = products;
+        this.productUnits = productUnits;
     }
 
     @GetMapping
@@ -131,10 +139,7 @@ public class CustomerController {
         List<InvoiceLineRequest> itemRequests = validatedItems(request);
 
         CustomerInvoice invoice = new CustomerInvoice(customer, number, request.amount(), notes);
-        int lineNo = 1;
-        for (InvoiceLineRequest item : itemRequests) {
-            invoice.addLine(new InvoiceLine(invoice, lineNo++, item));
-        }
+        addLines(invoice, itemRequests);
         CustomerInvoice saved = invoices.save(invoice);
         ledger.save(new CustomerLedgerEntry(customer, CustomerLedgerEntry.INVOICE,
                 request.amount(), null, number, notes == null ? "Invoice " + number : notes, null));
@@ -194,10 +199,7 @@ public class CustomerController {
 
         invoice.revise(target, newTotal, notes);
         invoice.clearLines();
-        int lineNo = 1;
-        for (InvoiceLineRequest item : itemRequests) {
-            invoice.addLine(new InvoiceLine(invoice, lineNo++, item));
-        }
+        addLines(invoice, itemRequests);
         return InvoiceResponse.from(invoice);
     }
 
@@ -315,6 +317,38 @@ public class CustomerController {
             }
         }
         return items;
+    }
+
+    private void addLines(CustomerInvoice invoice, List<InvoiceLineRequest> items) {
+        int lineNo = 1;
+        for (InvoiceLineRequest item : items) {
+            InvoiceLine line = new InvoiceLine(invoice, lineNo++, item);
+            line.setUnitCost(unitCostFor(item.sku(), item.unitName()));
+            invoice.addLine(line);
+        }
+    }
+
+    /**
+     * Cost of one sold unit, taken from the product's purchase price. Returns null when the product
+     * or the price is unknown, so the dashboard can report the line as "cost unknown".
+     */
+    private BigDecimal unitCostFor(String sku, String unitName) {
+        if (sku == null || sku.isBlank()) return null;
+        Optional<Product> found = products.findBySkuIgnoreCase(sku.trim());
+        if (found.isEmpty()) return null;
+        Product product = found.get();
+        if (unitName == null || unitName.isBlank() || unitName.equalsIgnoreCase(product.getUnit())) {
+            return product.getPurchasePrice();
+        }
+        return productUnits.findByProductIdOrderByBaseQuantityAsc(product.getId()).stream()
+            .filter(unit -> unitName.equalsIgnoreCase(unit.getUnitName()))
+            .findFirst()
+            .map(unit -> unit.getPurchasePrice() != null
+                ? unit.getPurchasePrice()
+                : product.getPurchasePrice() == null || unit.getBaseQuantity() == null
+                    ? null
+                    : product.getPurchasePrice().multiply(unit.getBaseQuantity()))
+            .orElse(null);
     }
 
     private String nextInvoiceNumber() {

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import MainLayout from './layouts/MainLayout'
+import MainLayout, { canOpenPage } from './layouts/MainLayout'
+import { useAuth } from './auth.jsx'
+import AccessDenied from './components/AccessDenied'
 import Dashboard from './dashboard/Dashboard'
 import Products from './products/Products'
 import Inventory from './inventory/Inventory'
@@ -9,14 +11,29 @@ import Payments from './customers/Payments'
 import Purchases from './purchases/Purchases'
 import Billing from './billing/Billing'
 import Expenses from './expenses/Expenses'
+import AccessManagement from './components/AccessManagement'
 import PlaceholderPage from './components/PlaceholderPage'
 
 const initialForm = { sku:'', name:'', category:'', unit:'pcs', purchasePrice:'0', sellingPrice:'0', gstRate:'0', hsnCode:'', availableStock:'0' }
 
-const pagePaths = { Expenses: '/expenses' }
+const pagePaths = {
+  Dashboard: '/dashboard',
+  'Billing / POS': '/billing',
+  Products: '/products',
+  Inventory: '/inventory',
+  Purchases: '/purchases',
+  Customers: '/customers',
+  Payments: '/payments',
+  Suppliers: '/suppliers',
+  Expenses: '/expenses',
+  Access: '/access',
+  Reports: '/reports',
+  Settings: '/settings',
+}
 const pageFromPath = pathname => Object.keys(pagePaths).find(label => pagePaths[label] === pathname.replace(/\/$/, '')) || 'Dashboard'
 
 export default function App() {
+  const { can } = useAuth()
   const [page,setPage]=useState(() => pageFromPath(window.location.pathname))
   const [products,setProducts]=useState([])
   const [supplierCount,setSupplierCount]=useState(0)
@@ -105,11 +122,14 @@ export default function App() {
       setInventoryMessage('Stock adjustment saved.');setAdjustment({productId:'',direction:'ADD',quantity:'',reason:''});setInventoryUnits([]);setSelectedUnitId('BASE');await loadProducts();await loadMovements()
     }catch{setInventoryMessage('Could not reach the server. Is the backend running?')}
   }
-  function navigate(label){setPage(label);window.history.pushState({},'',pagePaths[label]||'/');setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts()}}
+  function navigate(label){setPage(label);window.history.pushState({},'',pagePaths[label]||'/dashboard');setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts()}}
   useEffect(()=>{const onPop=()=>setPage(pageFromPath(window.location.pathname));window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop)},[])
 
+  const blocked = !canOpenPage(page, can)
+
   return <MainLayout page={page} onNavigate={navigate}>
-    {page==='Dashboard'&&<Dashboard products={products} supplierCount={supplierCount} onNavigate={navigate}/>}
+    {blocked ? <AccessDenied page={page} onNavigate={navigate}/> : <>
+    {page==='Dashboard'&&<Dashboard onNavigate={navigate}/>}
     {page==='Products'&&<Products products={products} showInactive={showInactive} setShowInactive={setShowInactive} search={search} setSearch={setSearch} filtered={filtered} loading={loading} error={error} loadProducts={loadProducts} loadInactiveProducts={loadInactiveProducts} openNew={openNew} openEdit={openEdit} activateProduct={activateProduct} deactivateProduct={deactivateProduct} showForm={showForm} setShowForm={setShowForm} editingId={editingId} form={form} setForm={setForm} saveProduct={saveProduct} productUnits={productUnits} unitForm={unitForm} setUnitForm={setUnitForm} addProductUnit={addProductUnit} removeProductUnit={removeProductUnit}/>}
     {page==='Inventory'&&<Inventory products={products} movements={movements} loadProducts={loadProducts} loadMovements={loadMovements} movementProductId={movementProductId} adjustment={adjustment} setAdjustment={setAdjustment} inventoryUnits={inventoryUnits} setInventoryUnits={setInventoryUnits} selectedUnitId={selectedUnitId} setSelectedUnitId={setSelectedUnitId} saveAdjustment={saveAdjustment} inventoryMessage={inventoryMessage}/>}
     {page==='Suppliers'&&<Suppliers/>}
@@ -118,6 +138,8 @@ export default function App() {
     {page==='Purchases'&&<Purchases/>}
     {page==='Billing / POS'&&<Billing/>}
     {page==='Expenses'&&<Expenses/>}
-    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Expenses'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    {page==='Access'&&<AccessManagement/>}
+    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Expenses','Access'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    </>}
   </MainLayout>
 }

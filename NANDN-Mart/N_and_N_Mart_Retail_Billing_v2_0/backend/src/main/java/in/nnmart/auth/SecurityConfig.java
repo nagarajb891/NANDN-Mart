@@ -34,7 +34,7 @@ public class SecurityConfig {
             writeJson(response, objectMapper, 401, "Login required");
 
         AccessDeniedHandler forbidden = (request, response, ex) ->
-            writeJson(response, objectMapper, 403, "Only the owner can do this");
+            writeJson(response, objectMapper, 403, "You do not have permission to do this");
 
         http
             .csrf(csrf -> csrf.disable())
@@ -45,6 +45,11 @@ public class SecurityConfig {
                     "/api/expenses/**",
                     "/api/expense-categories/**",
                     "/api/recurring-expenses/**").hasRole("OWNER")
+                .requestMatchers(HttpMethod.GET,
+                    "/api/users/**", "/api/roles/**", "/api/permissions").hasAuthority("access.view")
+                .requestMatchers("/api/users/**", "/api/roles/**").hasAuthority("access.manage")
+                .requestMatchers("/api/access-audit-logs/**").hasAuthority("access.audit.view")
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/**").hasAuthority("dashboard.view")
                 .anyRequest().authenticated())
             .httpBasic(basic -> basic.authenticationEntryPoint(unauthorized))
             .exceptionHandling(ex -> ex

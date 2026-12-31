@@ -1,5 +1,7 @@
 package in.nnmart.auth;
 
+import java.time.Instant;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -27,6 +29,16 @@ public class AppUser {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    // Nullable so existing rows migrate without a backfill.
+    @Column(length = 150)
+    private String email;
+
+    @Column(length = 20)
+    private String mobile;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
 
     protected AppUser() {
     }
@@ -60,5 +72,49 @@ public class AppUser {
 
     public boolean isActive() {
         return active;
+    }
+
+    public void setRole(Role role) {
+        this.role = role;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getMobile() {
+        return mobile;
+    }
+
+    public Instant getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public void setMobile(String mobile) {
+        this.mobile = mobile;
+    }
+
+    public void setLastLoginAt(Instant lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
     }
 }
