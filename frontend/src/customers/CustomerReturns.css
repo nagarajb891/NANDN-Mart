@@ -1,0 +1,13 @@
+.return-form-panel .panel-title { align-items:flex-start; }
+.return-form-panel .panel-title p { margin:5px 0 0; color:#7a877d; font-size:12px; }
+.return-form { padding:0 20px 20px; }
+.return-customer { display:flex; flex-wrap:wrap; gap:12px; margin:14px 0; padding:11px 13px; border:1px solid #e5ebe6; border-radius:8px; color:#536258; font-size:12px; }
+.return-line-table { margin:12px 0 16px; }
+.return-line-table input,.return-line-table select { min-width:100px; padding:8px; border:1px solid #dfe7e0; border-radius:6px; background:#fff; color:#293a2f; }
+.return-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
+.return-actions { display:flex; justify-content:flex-end; margin-top:18px; }
+.return-error,.return-success { margin:0 0 14px; padding:11px 14px; border-radius:8px; font-size:12px; }
+.return-error { color:#a13f32; background:#fff1ef; border:1px solid #f4d2cd; }
+.return-success { color:#34764b; background:#edf8ef; border:1px solid #d5ead9; }
+.return-subline { display:block; margin-top:3px; color:#859187; }
+@media(max-width:700px) { .return-form-grid { grid-template-columns:1fr; } }
