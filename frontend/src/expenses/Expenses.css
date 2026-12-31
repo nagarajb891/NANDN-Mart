@@ -1,2 +1,396 @@
 /* Module-specific styles for Expenses.
    Add styles here without changing styles used by other modules. */
+
+/* Left-align the title block; the global .page-header pushes content to the right. */
+.expenses-page .page-header {
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  margin-bottom: 20px;
+}
+
+/* Type scale matches the Products module: 11px body, 19px Manrope titles, 18px stat values. */
+.expenses-page.content {
+  padding-top: 0;
+}
+
+.expenses-page > :first-child,
+.expenses-page .stats-row:first-child {
+  margin-top: 0;
+}
+
+.expenses-page > .expense-tabs {
+  margin-top: 24px;
+}
+
+.expenses-page {
+  font-size: 11px;
+}
+
+.expenses-page input,
+.expenses-page select,
+.expenses-page textarea {
+  font-size: 11px;
+}
+
+.expenses-page .form-group > label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #637067;
+}
+
+.expenses-page th {
+  text-transform: uppercase;
+}
+
+.expenses-page .page-header h2 {
+  font: 700 19px Manrope;
+  margin: 0 0 5px;
+}
+
+.expenses-page .page-header p {
+  margin: 0;
+  font-size: 11px;
+  color: #879189;
+}
+
+.expenses-page .stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.expenses-page .stat-card p {
+  margin: 0;
+  color: #879189;
+  font-size: 10px;
+}
+
+.expenses-page .stat-card h3 {
+  margin: 0;
+  font: 700 18px Manrope;
+}
+
+.expenses-page .stat-card small {
+  font-size: 10px;
+}
+
+.expense-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 16px;
+}
+
+.expense-tab {
+  border: 1px solid #d6dbe3;
+  background: #fff;
+  border-radius: 999px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.expense-tab.active {
+  background: #285b3b;
+  border-color: #285b3b;
+  color: #fff;
+}
+
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.expense-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: stretch;
+}
+
+.expense-two-col > .panel {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+
+.expense-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.expense-wide {
+  grid-column: 1 / -1;
+}
+
+.expense-choice {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.expense-choice legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.expense-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.preview-card {
+  margin-top: 16px;
+  border: 1px dashed #a9c9b1;
+  border-radius: 10px;
+  padding: 16px;
+  background: #f6fbf7;
+}
+
+.preview-card dl,
+.detail-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.preview-card dt,
+.detail-grid dt {
+  font-weight: 600;
+  color: #4a5568;
+}
+
+.preview-card dd,
+.detail-grid dd {
+  margin: 0;
+}
+
+.filter-bar {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.status-paid {
+  background: #e6f6ec;
+  color: #1e7b3a;
+}
+
+.status-pending,
+.status-due {
+  background: #fdf1e0;
+  color: #9a5b00;
+}
+
+.status-partial {
+  background: #edf7ef;
+  color: #34764b;
+}
+
+.bar-track {
+  height: 8px;
+  background: #e8edf3;
+  border-radius: 999px;
+  overflow: hidden;
+  min-width: 80px;
+}
+
+.bar-fill {
+  height: 100%;
+  background: #285b3b;
+  border-radius: 999px;
+}
+
+.expenses-page .panel-header {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #eef1f5;
+}
+
+.expenses-page .panel-header h3 {
+  font: 700 14px Manrope;
+  margin: 0;
+}
+
+.expenses-page .panel-header p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #879189;
+}
+
+/* Consistent inner spacing for every Expenses panel body. Tables stay full-width. */
+.expenses-page .panel > *:not(.panel-header):not(.table-wrapper):not(.breakdown-list) {
+  margin-left: 20px;
+  margin-right: 20px;
+}
+
+.expenses-page > .panel + .panel {
+  margin-top: 16px;
+}
+
+.expenses-page .expense-form,
+.expenses-page .audit-list {
+  padding-bottom: 20px;
+}
+
+.expenses-page .preview-card {
+  margin-bottom: 20px;
+}
+
+.expenses-page .report-tabs {
+  margin-top: 16px;
+}
+
+.filter-bar {
+  margin-top: 16px;
+}
+
+.filter-bar input,
+.filter-bar select {
+  height: 38px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid #d6dbe3;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.breakdown-list {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+}
+
+.breakdown-row > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: #34443a;
+}
+
+.breakdown-row > div:first-child strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.breakdown-row .bar-track {
+  width: 100%;
+  height: 8px;
+}
+
+.bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 220px;
+  padding: 12px 0;
+}
+
+.bar-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.bar-fill-vertical {
+  width: 100%;
+  max-width: 56px;
+  background: #285b3b;
+  border-radius: 6px 6px 0 0;
+  min-height: 2px;
+}
+
+.bar-value {
+  font-size: 10px;
+  color: #4a5568;
+}
+
+.reminder-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fdf1e0;
+  color: #9a5b00;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.icon-action {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px;
+  color: #285b3b;
+}
+
+.icon-action:disabled {
+  color: #9aa5b1;
+  cursor: not-allowed;
+}
+
+.audit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.expense-table-footer {
+  margin-top: 12px;
+  color: #4a5568;
+}
+
+.report-headline {
+  text-align: right;
+  display: grid;
+}
+
+.report-headline strong {
+  font: 700 18px Manrope;
+}
+
+@media (max-width: 900px) {
+  .expense-two-col,
+  .expense-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-bar {
+    grid-template-columns: 1fr;
+  }
+}

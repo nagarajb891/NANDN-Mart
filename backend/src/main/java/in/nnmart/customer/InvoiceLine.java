@@ -54,6 +54,9 @@ public class InvoiceLine {
     @Column(precision = 14, scale = 2)
     private BigDecimal gstAmount;
 
+    @Column(precision = 12, scale = 2)
+    private BigDecimal unitCost;
+
     protected InvoiceLine() {}
 
     public InvoiceLine(CustomerInvoice invoice, int lineNo, InvoiceLineRequest request) {
@@ -92,4 +95,6 @@ public class InvoiceLine {
     public BigDecimal getLineTotal() { return lineTotal; }
     public BigDecimal getGstRate() { return gstRate == null ? BigDecimal.ZERO : gstRate; }
     public BigDecimal getGstAmount() { return gstAmount == null ? BigDecimal.ZERO : gstAmount; }
+    public BigDecimal getUnitCost() { return unitCost; }
+    public void setUnitCost(BigDecimal unitCost) { this.unitCost = unitCost; }
 }

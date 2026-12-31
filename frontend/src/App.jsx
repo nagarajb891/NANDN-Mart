@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import MainLayout from './layouts/MainLayout'
+import MainLayout, { canOpenPage } from './layouts/MainLayout'
+import { useAuth } from './auth.jsx'
+import AccessDenied from './components/AccessDenied'
 import Dashboard from './dashboard/Dashboard'
 import Products from './products/Products'
 import Inventory from './inventory/Inventory'
@@ -9,12 +11,24 @@ import Payments from './customers/Payments'
 import Purchases from './purchases/Purchases'
 import Billing from './billing/Billing'
 import CustomerReturns from './customers/CustomerReturns'
+import Expenses from './expenses/Expenses'
+import AccessManagement from './components/AccessManagement'
 import PlaceholderPage from './components/PlaceholderPage'
 
 const initialForm = { sku:'', name:'', category:'', description:'', barcode:'', unit:'pcs', minimumStock:'0', purchasePrice:'0', sellingPrice:'0', gstRate:'0', hsnCode:'' }
 
+const pagePaths = {
+  Dashboard: '/dashboard', 'Billing / POS': '/billing', Products: '/products',
+  Inventory: '/inventory', Purchases: '/purchases', 'Customer Returns': '/customer-returns',
+  Customers: '/customers', Payments: '/payments', Suppliers: '/suppliers',
+  Expenses: '/expenses', Employees: '/employees', Access: '/access',
+  Reports: '/reports', Settings: '/settings',
+}
+const pageFromPath = pathname => Object.keys(pagePaths).find(label => pagePaths[label] === pathname.replace(/\/$/, '')) || 'Dashboard'
+
 export default function App() {
-  const [page,setPage]=useState('Dashboard')
+  const { can } = useAuth()
+  const [page,setPage]=useState(() => pageFromPath(window.location.pathname))
   const [products,setProducts]=useState([])
   const [supplierCount,setSupplierCount]=useState(0)
   const [inactiveProducts,setInactiveProducts]=useState([])
@@ -68,6 +82,7 @@ export default function App() {
     catch(e){setInventoryMessage(e.message)}
   }
   useEffect(()=>{loadProducts();loadSuppliers();loadCategories().catch(e=>setError(e.message))},[])
+  useEffect(()=>{const onPop=()=>setPage(pageFromPath(window.location.pathname));window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop)},[])
   function openNew(){setEditingId(null);setForm(initialForm);setProductUnits([]);setUnitForm({unitName:'',unitType:'BOTH',baseQuantity:'1',purchasePrice:'',sellingPrice:''});setShowForm(true);setError('')}
   async function openEdit(p){
     setEditingId(p.id);setProductUnits([]);setUnitForm({unitName:'',unitType:'BOTH',baseQuantity:'1',purchasePrice:'',sellingPrice:''})
@@ -126,9 +141,10 @@ export default function App() {
     await Promise.all([loadProducts(),loadInactiveProducts()])
   }
   async function refreshCategories(){await loadCategories();await loadProducts()}
-  function navigate(label){setPage(label);setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts();loadInactiveProducts()}}
+  function navigate(label){setPage(label);window.history.pushState({},'',pagePaths[label]||'/dashboard');setShowForm(false);if(label==='Inventory'){loadMovements();loadProducts();loadInactiveProducts()}}
 
   return <MainLayout page={page} onNavigate={navigate}>
+    {!canOpenPage(page, can) ? <AccessDenied page={page} onNavigate={navigate}/> : <>
     {page==='Dashboard'&&<Dashboard products={products} supplierCount={supplierCount} onNavigate={navigate}/>}
     {page==='Products'&&<Products products={products} inactiveProducts={inactiveProducts} loadInactiveProducts={loadInactiveProducts} toggleProductStatus={toggleProductStatus} categories={categories} categoriesLoading={categoriesLoading} categoriesError={categoriesError} inactiveCategories={inactiveCategories} refreshCategories={refreshCategories} search={search} setSearch={setSearch} loading={loading} error={error} loadProducts={loadProducts} openNew={openNew} openEdit={openEdit} showForm={showForm} setShowForm={setShowForm} editingId={editingId} form={form} setForm={setForm} saveProduct={saveProduct} productUnits={productUnits} unitForm={unitForm} setUnitForm={setUnitForm} addProductUnit={addProductUnit} removeProductUnit={removeProductUnit}/>}
     {page==='Inventory'&&<Inventory products={products} inactiveProducts={inactiveProducts} movements={movements} loadProducts={loadProducts} loadInactiveProducts={loadInactiveProducts} loadMovements={loadMovements} adjustment={adjustment} setAdjustment={setAdjustment} inventoryUnits={inventoryUnits} setInventoryUnits={setInventoryUnits} selectedUnitId={selectedUnitId} setSelectedUnitId={setSelectedUnitId} saveAdjustment={saveAdjustment} saveInventoryDetails={saveInventoryDetails} inventoryMessage={inventoryMessage}/>}
@@ -138,6 +154,9 @@ export default function App() {
     {page==='Purchases'&&<Purchases/>}
     {page==='Billing / POS'&&<Billing/>}
     {page==='Customer Returns'&&<CustomerReturns/>}
-    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Customer Returns'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    {page==='Expenses'&&<Expenses/>}
+    {page==='Access'&&<AccessManagement/>}
+    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Customer Returns','Expenses','Access'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    </>}
   </MainLayout>
 }

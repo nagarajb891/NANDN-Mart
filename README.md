@@ -12,7 +12,7 @@ This is a clean development package based on the supplied Version 1.1 project an
 - Invoice PDF preview service that writes PDFs under `C:/NNMart/Invoices/yyyy-MM-dd`.
 
 ## Important: this is not yet a completed production Version 2.0
-The following requested features still require implementation and testing: full POS checkout, GST-inclusive line/tax calculation, manager approval for negative stock, pack/loose stock balances, purchase receiving, supplier returns, customer ledger and payment allocation, sales-linked stock deduction, expenses, employee roles/authentication, GST/sales/P&L reports, barcode workflow, production deployment and automated backup/restore. The existing stock adjustment endpoint currently blocks negative stock; the agreed manager-approval workflow is not implemented in this package. The PDF endpoint is a preview, not a completed live invoice workflow.
+The following requested features still require implementation and testing: full POS checkout, GST-inclusive line/tax calculation, manager approval for negative stock, pack/loose stock balances, purchase receiving, supplier returns, customer ledger and payment allocation, sales-linked stock deduction, GST/sales/P&L reports, barcode workflow, production deployment and automated backup/restore. The existing stock adjustment endpoint currently blocks negative stock; the agreed manager-approval workflow is not implemented in this package. The PDF endpoint is a preview, not a completed live invoice workflow.
 
 ## Requirements
 - JDK 21
@@ -37,11 +37,19 @@ $env:DB_PASSWORD = "YOUR_DATABASE_PASSWORD"
 ```
 
 ## Run backend
+Authentication is enabled. Before the first startup, set a strong `ADMIN_PASSWORD` in the
+backend terminal to create the initial owner account. The username defaults to `admin`;
+set `OWNER_USERNAME` to choose another. Existing users are not changed on later startups.
+The application uses HTTP Basic authentication, so use HTTPS on untrusted networks.
+
 ```powershell
 cd backend
+$env:ADMIN_PASSWORD = "YOUR_INITIAL_OWNER_PASSWORD"
 mvn spring-boot:run
 ```
 Health endpoint: `http://localhost:8080/api/health`
+
+Expense receipts default to `C:\NNMart\Receipts`; set `EXPENSE_RECEIPT_PATH` to change it.
 
 ## Run frontend (second terminal)
 ```powershell

@@ -1,0 +1,68 @@
+{
+  "currentUser": { "name": "Administrator", "role": "Owner" },
+  "summary": {
+    "asOfDate": "2026-12-30",
+    "monthTotal": 42500,
+    "todayTotal": 2350,
+    "pendingPayments": 5000,
+    "transactionCount": 86
+  },
+  "breakdown": [
+    { "category": "Shop rent", "amount": 12000 },
+    { "category": "Employee salary", "amount": 10000 },
+    { "category": "Electricity", "amount": 4000 },
+    { "category": "Transportation", "amount": 3500 },
+    { "category": "Other expenses", "amount": 13000 }
+  ],
+  "monthlyTrend": [
+    { "month": "Jul", "amount": 18000 },
+    { "month": "Aug", "amount": 24500 },
+    { "month": "Sep", "amount": 27800 },
+    { "month": "Oct", "amount": 31200 },
+    { "month": "Nov", "amount": 36900 },
+    { "month": "Dec", "amount": 42500 }
+  ],
+  "yearlyComparison": [
+    { "year": "2025", "total": 150000 },
+    { "year": "2026", "total": 180900 }
+  ],
+  "paymentMethods": ["Cash", "UPI", "Bank", "Credit"],
+  "paymentStatuses": ["Paid", "Pending", "Partial"],
+  "categories": [
+    { "id": 1, "name": "Rent", "examples": "Shop rent", "custom": false },
+    { "id": 2, "name": "Salary", "examples": "Employee salaries", "custom": false },
+    { "id": 3, "name": "Electricity", "examples": "Electricity bill", "custom": false },
+    { "id": 4, "name": "Transportation", "examples": "Goods transport, delivery", "custom": false },
+    { "id": 5, "name": "Packaging", "examples": "Bags, covers, packing", "custom": false },
+    { "id": 6, "name": "Maintenance", "examples": "Shop repairs", "custom": false },
+    { "id": 7, "name": "Cleaning", "examples": "Cleaning materials", "custom": false },
+    { "id": 8, "name": "Internet & Phone", "examples": "Wi-Fi, mobile", "custom": false },
+    { "id": 9, "name": "Loading & Unloading", "examples": "Labour charges", "custom": false },
+    { "id": 10, "name": "Marketing", "examples": "Advertisements", "custom": false },
+    { "id": 11, "name": "Office Expenses", "examples": "Stationery", "custom": false },
+    { "id": 12, "name": "Other", "examples": "Miscellaneous", "custom": false }
+  ],
+  "expenses": [
+    { "id": 1, "date": "2026-12-30", "category": "Transportation", "description": "Goods transportation", "paidTo": "Transport partner", "amount": 500, "method": "Cash", "status": "Paid", "recordedBy": "Administrator", "recurringId": null, "billName": null },
+    { "id": 2, "date": "2026-12-30", "category": "Electricity", "description": "Electricity bill", "paidTo": "State electricity board", "amount": 850, "method": "UPI", "status": "Paid", "recordedBy": "Administrator", "recurringId": 4, "billName": null },
+    { "id": 3, "date": "2026-12-29", "category": "Packaging", "description": "Packaging materials", "paidTo": "Bags & covers vendor", "amount": 1000, "method": "Cash", "status": "Paid", "recordedBy": "Administrator", "recurringId": null, "billName": null },
+    { "id": 4, "date": "2026-12-27", "category": "Maintenance", "description": "Shop repairs", "paidTo": "Local electrician", "amount": 1500, "method": "Cash", "status": "Partial", "recordedBy": "Administrator", "recurringId": null, "billName": null },
+    { "id": 5, "date": "2026-12-26", "category": "Cleaning", "description": "Cleaning materials", "paidTo": "Cleaning store", "amount": 450, "method": "Cash", "status": "Paid", "recordedBy": "Ravi", "recurringId": null, "billName": null },
+    { "id": 6, "date": "2026-12-24", "category": "Internet & Phone", "description": "Wi-Fi bill", "paidTo": "Internet provider", "amount": 800, "method": "UPI", "status": "Pending", "recordedBy": "Administrator", "recurringId": 3, "billName": null },
+    { "id": 7, "date": "2026-12-22", "category": "Loading & Unloading", "description": "Labour charges", "paidTo": "Loading crew", "amount": 600, "method": "Cash", "status": "Paid", "recordedBy": "Ravi", "recurringId": null, "billName": null },
+    { "id": 8, "date": "2026-12-20", "category": "Marketing", "description": "Shop banner printing", "paidTo": "Print shop", "amount": 2200, "method": "UPI", "status": "Paid", "recordedBy": "Administrator", "recurringId": null, "billName": null },
+    { "id": 9, "date": "2026-12-18", "category": "Office Expenses", "description": "Stationery", "paidTo": "Stationery shop", "amount": 350, "method": "Cash", "status": "Paid", "recordedBy": "Ravi", "recurringId": null, "billName": null },
+    { "id": 10, "date": "2026-12-15", "category": "Other", "description": "Vendor credit balance", "paidTo": "Wholesale vendor", "amount": 4200, "method": "Credit", "status": "Pending", "recordedBy": "Administrator", "recurringId": null, "billName": null },
+    { "id": 11, "date": "2026-12-01", "category": "Rent", "description": "Shop rent - December", "paidTo": "Landlord", "amount": 12000, "method": "Bank", "status": "Paid", "recordedBy": "Administrator", "recurringId": 1, "billName": null }
+  ],
+  "recurringExpenses": [
+    { "id": 1, "name": "Shop rent", "category": "Rent", "frequency": "Monthly", "expectedAmount": 12000, "nextDueDate": "2027-01-01", "lastPaidMonth": "2026-12", "defaultMethod": "Bank" },
+    { "id": 2, "name": "Employee salary", "category": "Salary", "frequency": "Monthly", "expectedAmount": 40000, "nextDueDate": "2027-01-05", "lastPaidMonth": null, "defaultMethod": "Bank" },
+    { "id": 3, "name": "Internet", "category": "Internet & Phone", "frequency": "Monthly", "expectedAmount": 800, "nextDueDate": "2027-01-10", "lastPaidMonth": null, "defaultMethod": "UPI" },
+    { "id": 4, "name": "Electricity", "category": "Electricity", "frequency": "Monthly", "expectedAmount": null, "nextDueDate": "2027-01-08", "lastPaidMonth": "2026-12", "defaultMethod": "UPI" }
+  ],
+  "auditLog": [
+    { "id": 1, "at": "30 Dec 2026, 09:15", "user": "Administrator", "action": "Created", "detail": "Expense #2 - Electricity bill (₹850)" },
+    { "id": 2, "at": "30 Dec 2026, 10:40", "user": "Ravi", "action": "Created", "detail": "Expense #5 - Cleaning materials (₹450)" }
+  ]
+}

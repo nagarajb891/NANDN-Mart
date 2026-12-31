@@ -149,7 +149,7 @@ public class CustomerController {
         CustomerInvoice invoice = new CustomerInvoice(customer, number, request.amount(), notes);
         int lineNo = 1;
         for (PreparedInvoiceLine item : itemRequests) {
-            invoice.addLine(new InvoiceLine(invoice, lineNo++, item.request(), item.product(), item.baseQuantity()));
+            invoice.addLine(invoiceLine(invoice, lineNo++, item));
         }
         applySaleStock(itemRequests, number);
         invoice.setStockApplied(itemRequests.stream().anyMatch(item -> item.product() != null));
@@ -220,7 +220,7 @@ public class CustomerController {
         invoice.clearLines();
         int lineNo = 1;
         for (PreparedInvoiceLine item : itemRequests) {
-            invoice.addLine(new InvoiceLine(invoice, lineNo++, item.request(), item.product(), item.baseQuantity()));
+            invoice.addLine(invoiceLine(invoice, lineNo++, item));
         }
         return InvoiceResponse.from(invoice);
     }
@@ -376,6 +376,26 @@ public class CustomerController {
             }
         }
         return items;
+    }
+
+    private InvoiceLine invoiceLine(CustomerInvoice invoice, int lineNo, PreparedInvoiceLine item) {
+        InvoiceLine line = new InvoiceLine(invoice, lineNo, item.request(), item.product(), item.baseQuantity());
+        Product product = item.product();
+        if (product != null) {
+            String unitName = item.request().unitName();
+            if (unitName == null || unitName.isBlank() || unitName.equalsIgnoreCase(product.getUnit())) {
+                line.setUnitCost(product.getPurchasePrice());
+            } else {
+                productUnits.findByProductIdOrderByBaseQuantityAsc(product.getId()).stream()
+                    .filter(unit -> unitName.equalsIgnoreCase(unit.getUnitName()))
+                    .findFirst()
+                    .ifPresent(unit -> line.setUnitCost(unit.getPurchasePrice() != null
+                        ? unit.getPurchasePrice()
+                        : product.getPurchasePrice() == null || unit.getBaseQuantity() == null
+                            ? null : product.getPurchasePrice().multiply(unit.getBaseQuantity())));
+            }
+        }
+        return line;
     }
 
     private List<PreparedInvoiceLine> prepareInvoiceItems(InvoiceRequest request) {

@@ -1,0 +1,29 @@
+.access-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.access-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.access-success {
+    margin: 12px 17px;
+    padding: 10px 12px;
+    background: #edf7ef;
+    color: #34764b;
+    border-radius: 7px;
+    font-size: 11px;
+}
+
+.access-matrix-cell {
+    text-align: center;
+}
+
+.access-na {
+    color: #b5bdb7;
+}

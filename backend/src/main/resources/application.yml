@@ -21,6 +21,10 @@ spring:
         format_sql: true
   jackson:
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 logging:
   level:
@@ -29,5 +33,10 @@ logging:
 # All invoice PDFs are written on the computer running the Spring Boot server.
 # Override with environment variable INVOICE_STORAGE_PATH.
 nnmart:
+  auth:
+    owner-username: ${OWNER_USERNAME:admin}
+    owner-password: ${ADMIN_PASSWORD:}
   invoice:
     storage-path: ${INVOICE_STORAGE_PATH:C:/NNMart/Invoices}
+  expense:
+    receipt-path: ${EXPENSE_RECEIPT_PATH:C:/NNMart/Receipts}
