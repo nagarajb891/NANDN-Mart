@@ -5,9 +5,9 @@ This is a clean development package based on the supplied Version 1.1 project an
 ## Included and currently implemented
 - React + Vite frontend and Spring Boot 3.4.5 / Java 21 backend.
 - PostgreSQL persistence and health endpoint.
-- Product create/list/edit/delete API and product management screen.
+- Product create/list/edit and deactivate/reactivate API and product management screen.
 - Product HSN and GST rate fields (GST classification workflow is not yet comprehensive).
-- Alternate purchase/sales unit configuration API and UI.
+- Alternate purchase/sales unit configuration API and UI. In Edit product, Add unit saves immediately; Save product also saves a unit entered in the Extra units fields.
 - Direct stock adjustment API/UI and stock movement history.
 - Invoice PDF preview service that writes PDFs under `C:/NNMart/Invoices/yyyy-MM-dd`.
 

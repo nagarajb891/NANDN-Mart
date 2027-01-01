@@ -1,7 +1,7 @@
 import './Billing.css'
 
 import { useEffect, useRef, useState } from 'react'
-import { Minus, Plus, Trash2, X } from 'lucide-react'
+import { ChevronDown, Minus, Plus, Trash2, X } from 'lucide-react'
 import Field from '../components/Field'
 import { money } from '../services/format'
 
@@ -185,7 +185,6 @@ export default function Billing() {
     const payload = readLocalDraft(sessionId)
     return payload ? { sessionId, status: payload.status || 'DRAFT', payload, updatedAt: payload.savedAt } : null
   }).filter(Boolean))
-  const [showCancelledDrafts, setShowCancelledDrafts] = useState(false)
   const [draftHydrated, setDraftHydrated] = useState(false)
   const [draftRecordId, setDraftRecordId] = useState(null)
   const [activeDraft, setActiveDraft] = useState(initialDraft)
@@ -204,10 +203,13 @@ export default function Billing() {
   const [customerSuggestionsOpen, setCustomerSuggestionsOpen] = useState(false)
   const [activeCustomerSuggestion, setActiveCustomerSuggestion] = useState(-1)
   const customerFieldRef = useRef(null)
+  const reviewDialogRef = useRef(null)
+  const invoiceSheetRef = useRef(null)
   const [paymentMode, setPaymentMode] = useState(initialDraft?.paymentMode || 'CASH')
   const [amountPaid, setAmountPaid] = useState(initialDraft?.amountPaid ?? '')
   const [reviewing, setReviewing] = useState(Boolean(initialDraft?.reviewing))
   const [saving, setSaving] = useState(false)
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [view, setView] = useState(initialDraft ? 'new' : 'list')
@@ -217,6 +219,13 @@ export default function Billing() {
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [documentType, setDocumentType] = useState('tax')
   const [editing, setEditing] = useState(null)
+
+  useEffect(() => {
+    const dialog = reviewDialogRef.current
+    if (!reviewing || view !== 'new' || !dialog) return undefined
+    dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [reviewing, view])
 
   function upsertDraftSession(record) {
     setDraftSessions(current => [record, ...current.filter(item => item.sessionId !== record.sessionId)]
@@ -354,7 +363,6 @@ export default function Billing() {
     setActiveDraft(null)
     resetOrder()
     setView('new')
-    setShowCancelledDrafts(false)
   }
 
   function openDraftSession(draft) {
@@ -362,7 +370,6 @@ export default function Billing() {
     setMessage('')
     if (draft.sessionId === draftSessionId) {
       setView('new')
-      setShowCancelledDrafts(false)
       return
     }
     sessionStorage.setItem(DRAFT_SESSION_STORAGE_KEY, draft.sessionId)
@@ -374,7 +381,6 @@ export default function Billing() {
     setActiveDraft(null)
     setEditing(null)
     setView('new')
-    setShowCancelledDrafts(false)
   }
 
   async function openEdit(order) {
@@ -423,8 +429,36 @@ export default function Billing() {
   }
 
   function openOrder(order) {
+    setMessage('')
     setSelectedOrder(order)
     setView('detail')
+  }
+
+  async function downloadInvoicePdf(order) {
+    setError('')
+    setDownloadingPdf(true)
+    try {
+      if (!invoiceSheetRef.current) throw new Error('Invoice is not available')
+      const sheet = invoiceSheetRef.current.cloneNode(true)
+      sheet.classList.add('billing-pdf')
+      sheet.querySelector('.error-banner')?.remove()
+      const customerName = String(order.customerName || '').toLowerCase().replace(/[\s<>:"/\\|?*\x00-\x1f]/g, '') || 'customer'
+      const date = toLocalInput(new Date()).slice(0, 10).replace(/-/g, '')
+      const filename = `${customerName}${date}.pdf`
+      const { default: html2pdf } = await import('html2pdf.js')
+      await html2pdf().set({
+        filename,
+        margin: 10,
+        pagebreak: { mode: ['css'], avoid: ['tr', '.invoice-head', '.invoice-totals div'] },
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      }).from(sheet).save()
+    } catch (err) {
+      setError(`Could not download PDF: ${err.message || 'Please try again'}`)
+    } finally {
+      setDownloadingPdf(false)
+    }
   }
 
   function showSavedOrder(invoice, customerId) {
@@ -559,6 +593,7 @@ export default function Billing() {
 
   const rows = cart.map(line => ({ line, ...(line.productId != null ? lineDetails(line) : {}) }))
   const lines = rows.filter(row => row.line.productId != null)
+  const hasZeroPrice = lines.some(item => item.rate === 0)
   const grandTotal = round2(lines.reduce((sum, item) => sum + item.total, 0))
   const gstTotal = round2(lines.reduce((sum, item) => sum + item.gst, 0))
   const taxableTotal = round2(grandTotal - gstTotal)
@@ -726,7 +761,6 @@ export default function Billing() {
     setDraftRecordId(null)
     try { await fetch(`/api/billing-drafts/${draftSessionId}`, { method: 'DELETE' }) } catch { /* The cancelled status is preserved locally. */ }
     resetOrder()
-    setShowCancelledDrafts(true)
     setView('list')
   }
 
@@ -750,7 +784,6 @@ export default function Billing() {
       resetOrder()
       setView('list')
     }
-    setShowCancelledDrafts(true)
   }
 
   async function saveOrder() {
@@ -789,7 +822,6 @@ export default function Billing() {
           body: JSON.stringify({ amount: grandTotal, notes, items })
         })
         if (!updateResponse.ok) throw new Error(await readError(updateResponse, 'Could not update the order'))
-        let savedInvoice = await updateResponse.json()
         if (paymentNow > 0) {
           const invoiceDue = Math.max(0, grandTotal - paid)
           const invoicePayment = isWalkIn ? paymentNow : Math.min(paymentNow, invoiceDue)
@@ -808,7 +840,6 @@ export default function Billing() {
               await loadData()
               return
             }
-            savedInvoice = await paymentResponse.json()
           }
           if (customerPayment > 0) {
             const paymentResponse = await fetch(`/api/customers/${customerId}/payments`, {
@@ -825,11 +856,13 @@ export default function Billing() {
           }
         }
         setMessage(paymentNow > 0
-          ? `Order ${editing.invoiceNumber} updated and payment ${money(paymentNow)} recorded.`
-          : `Order ${editing.invoiceNumber} updated.`)
+          ? `Order ${editing.invoiceNumber} confirmed and payment ${money(paymentNow)} recorded.`
+          : `Order ${editing.invoiceNumber} confirmed.`)
         resetOrder()
         await loadData()
-        showSavedOrder(savedInvoice, customerId)
+        setSelectedOrder(null)
+        setOrderStatusFilter('ALL')
+        setView('list')
         return
       }
       const invoiceResponse = await fetch(`/api/customers/${customerId}/invoices`, {
@@ -932,42 +965,6 @@ export default function Billing() {
     || (orderStatusFilter === 'DRAFTS' && order.kind === 'draft' && order.status !== 'CANCELLED')
     || (orderStatusFilter === 'CANCELLED' && order.kind === 'draft' && order.status === 'CANCELLED')
     || (orderStatusFilter === 'COMPLETED' && order.kind === 'completed'))
-  const draftCustomerLabel = draft => {
-    const payload = draft.payload || {}
-    return payload.isWalkIn ? 'Walk-in' : payload.customerName?.trim() || 'Untitled draft'
-  }
-  const draftTabLabel = draft => {
-    const reference = String(draft.sessionId || '').slice(-4).toUpperCase() || '????'
-    const name = draftCustomerLabel(draft)
-    return name === 'Untitled draft' ? `Draft ${reference}` : `${name} · ${reference}`
-  }
-  const draftTimeLabel = draft => {
-    const time = draft.updatedAt || draft.payload?.savedAt
-    return time ? new Date(time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Saved draft'
-  }
-  const draftNavigation = <div className="billing-draft-navigation">
-    <div className="billing-draft-tabs" role="tablist" aria-label="Billing drafts">
-      <button type="button" className="billing-draft-tab billing-new-draft-tab" onClick={openNewOrder}><Plus size={14}/> New order</button>
-      {activeDraftSessions.map((draft, index) => <button
-        type="button"
-        key={draft.sessionId}
-        role="tab"
-        aria-selected={draft.sessionId === draftSessionId}
-        className={`billing-draft-tab ${draft.sessionId === draftSessionId ? 'active' : ''} ${draft.status === 'STOCK_ISSUE' ? 'has-stock-issue' : ''}`}
-        title={`${draftTabLabel(draft, index)} · ${draft.status.replace('_', ' ')}`}
-        onClick={() => openDraftSession(draft)}
-      ><span>{draftTabLabel(draft, index)}</span><small>{draft.status === 'STOCK_ISSUE' ? 'Stock issue' : draftTimeLabel(draft)}</small></button>)}
-      {activeDraftSessions.length > 1 && <button type="button" className="billing-draft-tab billing-cancel-all-tab" onClick={cancelAllDrafts}>Cancel all ({activeDraftSessions.length})</button>}
-      <button type="button" className={`billing-draft-tab billing-cancelled-tab ${showCancelledDrafts ? 'active' : ''}`} aria-expanded={showCancelledDrafts} onClick={() => setShowCancelledDrafts(value => !value)}>Cancelled ({cancelledDraftSessions.length})</button>
-    </div>
-    {showCancelledDrafts && <div className="billing-cancelled-drafts">
-      {!cancelledDraftSessions.length ? <p>No cancelled draft orders.</p> : cancelledDraftSessions.map(draft => <div className="billing-cancelled-draft" key={draft.sessionId}>
-        <span><b>{draftTabLabel(draft)}</b><small>{draftTimeLabel(draft)} · {draft.payload?.cart?.filter(line => line.productId != null).length || 0} items</small></span>
-        <span className="billing-cancelled-badge">Cancelled</span>
-      </div>)}
-    </div>}
-  </div>
-
   if (view === 'detail' && selectedOrder) {
     const order = orders.find(o => o.id === selectedOrder.id && o.customerId === selectedOrder.customerId) || selectedOrder
     const fixed = value => Number(value || 0).toFixed(2)
@@ -990,14 +987,15 @@ export default function Billing() {
               title={hasPayments ? 'Orders with payments cannot be deleted' : 'Delete this order'}
             >Delete</button>
             <div className="doc-switch">
-              <button type="button" className={documentType === 'tax' ? 'doc-option active' : 'doc-option'} onClick={() => setDocumentType('tax')}>Tax invoice</button>
-              <button type="button" className={documentType === 'bill' ? 'doc-option active' : 'doc-option'} onClick={() => setDocumentType('bill')}>Bill</button>
+              <button type="button" className={documentType === 'tax' ? 'doc-option active' : 'doc-option'} aria-pressed={documentType === 'tax'} onClick={() => setDocumentType('tax')}>Tax invoice</button>
+              <button type="button" className={documentType === 'bill' ? 'doc-option active' : 'doc-option'} aria-pressed={documentType === 'bill'} onClick={() => setDocumentType('bill')}>Bill</button>
             </div>
             <button type="button" className="secondary-btn" onClick={() => window.print()}>Print {documentType === 'tax' ? 'tax invoice' : 'bill'}</button>
+            <button type="button" className="secondary-btn" onClick={() => downloadInvoicePdf(order)} disabled={downloadingPdf}>{downloadingPdf ? 'Preparing PDF...' : 'Download PDF'}</button>
             <button type="button" className="secondary-btn" onClick={() => setView('list')}>Close</button>
           </div>
         </div>
-        <div className="billing-body invoice-sheet">
+        <div className="billing-body invoice-sheet" ref={invoiceSheetRef}>
           {error && <div className="error-banner">{error}</div>}
           <div className="invoice-head">
             <div><h2>N&amp;N Mart</h2><small>{documentType === 'tax' ? 'Tax invoice' : 'Bill'}</small></div>
@@ -1058,7 +1056,7 @@ export default function Billing() {
       </div>
       <div className="billing-body">
         {error && <div className="error-banner">{error}</div>}
-        {message && <div className="success-banner">{message}</div>}
+        {message && <div className="success-banner" role="status">{message}</div>}
         <div className="billing-order-filters" aria-label="Filter orders by status">
           {[['ALL', 'All orders'], ['DRAFTS', `Drafts (${activeDraftSessions.length})`], ['COMPLETED', `Completed (${orders.length})`], ['CANCELLED', `Cancelled (${cancelledDraftSessions.length})`]].map(([status, label]) => <button type="button" key={status} className={orderStatusFilter === status ? 'active' : ''} onClick={() => setOrderStatusFilter(status)}>{label}</button>)}
           {activeDraftSessions.length > 1 && <button type="button" className="billing-order-cancel-all" onClick={cancelAllDrafts}>Cancel all drafts</button>}
@@ -1090,12 +1088,11 @@ export default function Billing() {
   </section>
 
   return <section className="content billing-page">
-    <div className="panel">
+    <div className="panel billing-order-editor">
       <div className="panel-title billing-list-title">
         <h3>{editing ? `Edit order ${editing.invoiceNumber}` : 'New order'}</h3>
         <div className="billing-draft-actions">{!editing && <span className="billing-draft-status">{draftRecordId ? 'Draft saved to server' : 'Draft saved locally'}</span>}<button type="button" className="secondary-btn" onClick={() => setView('list')} disabled={saving}>Back to orders</button>{!editing && <button type="button" className="secondary-btn" onClick={cancelDraft} disabled={saving || !draftHydrated}>Cancel draft</button>}</div>
       </div>
-      {!editing && draftNavigation}
       <div className="billing-body">
         {stockShortages.length > 0 && <div className="billing-warning billing-draft-shortage"><b>Stock issue:</b> {stockShortages.map(item => `${item.name} short by ${item.shortage.toFixed(3)} ${item.unit}`).join('; ')}. This draft is saved. Update Inventory, then return here to refresh stock and continue.</div>}
         <div className="billing-info-grid">
@@ -1143,12 +1140,17 @@ export default function Billing() {
         {isWalkIn && <p className="billing-hint">Walk-in balance is shown for this invoice only.</p>}
         {!matchedCustomer && !isWalkIn && phoneDigits && <p className="billing-hint">New customer. They will be added with this name and phone.</p>}
 
-        <h4 className="billing-section-title">Items</h4>
+        <div className="billing-items-heading">
+          <div>
+            <h4 className="billing-section-title">Items</h4>
+            <span className="billing-items-scroll-hint">Scroll to see all item details</span>
+          </div>
+        </div>
         {cart.length === 0
           ? <p className="billing-empty">No items yet. Click Add item to search for a product.</p>
-          : <div className="table-wrap">
-            <table className="bill-table">
-              <thead><tr><th>#</th><th>Product</th><th>Unit</th><th>Qty</th><th>Unit price</th><th>Discount (₹)</th><th>Line total</th><th></th></tr></thead>
+          : <div className="table-wrap billing-items-wrap" role="region" aria-label="Order items" tabIndex={0}>
+            <table className="bill-table billing-items-table">
+              <thead><tr><th>#</th><th>Product</th><th><span>Unit</span></th><th><span>Qty</span></th><th>Unit price</th><th>Discount (₹)</th><th>Line total</th><th></th></tr></thead>
               <tbody>
                 {rows.map(({ line, rate, total, overStock, baseQuantity, unitLabel }, index) => {
                   const priced = line.productId != null
@@ -1156,12 +1158,16 @@ export default function Billing() {
                   return <tr key={line.key}>
                     <td>{index + 1}</td>
                     <td className="product-cell">
-                      <input
-                        placeholder="Search by product or category"
-                        value={line.query}
-                        onFocus={() => setActiveRow(line.key)}
-                        onChange={e => updateLine(line.key, { query: e.target.value, productId: null })}
-                      />
+                      <div className="billing-product-line">
+                        <input
+                          placeholder="Search by product or category"
+                          title={priced ? line.name : undefined}
+                          value={line.query}
+                          onFocus={() => setActiveRow(line.key)}
+                          onChange={e => updateLine(line.key, { query: e.target.value, productId: null })}
+                        />
+                        {priced && <small title={`${line.sku} · ${line.category || 'No category'} · GST ${line.gstRate}%`}>{line.sku} · {line.category || 'No category'} · GST {line.gstRate}%</small>}
+                      </div>
                       {matches.length > 0 && <div className="product-dropdown">
                         {matches.map(p => <button
                           type="button"
@@ -1177,26 +1183,29 @@ export default function Billing() {
                       {showNoMatch(line, matches) && <div className="product-dropdown">
                         <p className="product-no-match">"{line.query.trim()}" doesn't exist in Products.</p>
                       </div>}
-                      {priced && <small>{line.sku} · {line.category || 'No category'} · GST {line.gstRate}%</small>}
                     </td>
                     <td>
-                      {priced && <select value={line.unitId} onChange={e => updateLine(line.key, { unitId: e.target.value })}>
-                        <option value="BASE">{line.baseUnit}</option>
-                        {line.units.map(u => <option key={u.id} value={String(u.id)}>{u.unitName}</option>)}
-                      </select>}
+                      {priced && <div className="billing-unit-control">
+                        <select aria-label={`Unit for ${line.name}`} value={line.unitId} onChange={e => updateLine(line.key, { unitId: e.target.value })}>
+                          <option value="BASE">{line.baseUnit}</option>
+                          {line.units.map(u => <option key={u.id} value={String(u.id)}>{u.unitName}</option>)}
+                        </select>
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </div>}
                       {priced && line.unitId !== 'BASE' && <small>{baseQuantity} {line.baseUnit}</small>}
                     </td>
                     <td>
                       {priced && <div className="qty-control">
-                        <button type="button" className="icon-btn" onClick={() => updateLine(line.key, { quantity: Math.max(1, Number(line.quantity) - 1) })}><Minus size={14} /></button>
+                        <button type="button" className="icon-btn" aria-label={`Decrease quantity for ${line.name}`} onClick={() => updateLine(line.key, { quantity: Math.max(1, Number(line.quantity) - 1) })}><Minus size={14} /></button>
                         <input
                           type="number"
+                          aria-label={`Quantity for ${line.name}`}
                           min="1"
                           step="1"
                           value={line.quantity}
                           onChange={e => updateLine(line.key, { quantity: e.target.value })}
                         />
-                        <button type="button" className="icon-btn" onClick={() => updateLine(line.key, { quantity: Number(line.quantity) + 1 })}><Plus size={14} /></button>
+                        <button type="button" className="icon-btn" aria-label={`Increase quantity for ${line.name}`} onClick={() => updateLine(line.key, { quantity: Number(line.quantity) + 1 })}><Plus size={14} /></button>
                       </div>}
                       {overStock && <small className="billing-warning">Only {line.stock} {line.baseUnit} in stock</small>}
                     </td>
@@ -1205,6 +1214,7 @@ export default function Billing() {
                       {priced && <input
                         className="discount-input"
                         type="number"
+                        aria-label={`Discount for ${line.name}`}
                         min="0"
                         step="0.01"
                         placeholder="0"
@@ -1219,10 +1229,10 @@ export default function Billing() {
               </tbody>
             </table>
           </div>}
-        <div className="billing-filters">
+        <div className="billing-items-actions">
           <button type="button" className="secondary-btn" onClick={addRow}><Plus size={15} /> Add item</button>
         </div>
-
+        {hasZeroPrice && <p className="billing-price-hint">An item has a ₹0 selling price. Check product or extra-unit pricing, then reload Billing and reselect the product.</p>}
         <div className="billing-checkout-grid">
           <section className="billing-checkout-card billing-totals-card" aria-label="Bill totals">
             <div className="billing-checkout-heading"><div><h4>Bill summary</h4><p>{lines.length} product{lines.length === 1 ? '' : 's'}</p></div>{paymentStatus && <span className={`billing-status-chip payment-${paymentStatus.toLowerCase().replace(' ', '-')}`}>{paymentStatus}</span>}</div>
@@ -1266,25 +1276,57 @@ export default function Billing() {
           </section>
         </div>
 
-        {reviewing && <div className="billing-review">
-          <h4>Review order</h4>
-          <p>{isWalkIn ? WALK_IN_NAME : (matchedCustomer?.name || customerName || '—')} · {isWalkIn ? 'No phone' : (phone || '—')}</p>
-          <p>Completed on save · {orderDate.replace('T', ' ')}</p>
-          <ul>
-            {lines.map(({ line, total, unitLabel }) => <li key={line.key}>
-              {line.name} · {line.quantity} {unitLabel} · {money(total)}
-            </li>)}
-          </ul>
-          <p><b>Total {money(grandTotal)}</b></p>
-        </div>}
+        {reviewing && <dialog ref={reviewDialogRef} className="billing-review-dialog" aria-labelledby="billing-review-title" onClose={() => setReviewing(false)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.close() } }}>
+          <div className="billing-review-header">
+            <div><h2 id="billing-review-title">Review order</h2><p>Check the details before {editing ? 'saving' : 'completing the sale'}.</p></div>
+            <button type="button" className="icon-btn" aria-label="Close order review" onClick={() => reviewDialogRef.current?.close()}><X size={18}/></button>
+          </div>
+          <div className="billing-review-content">
+            <div className="billing-review-customer">
+              <div><span>Customer</span><b>{isWalkIn ? WALK_IN_NAME : (matchedCustomer?.name || customerName || '—')}</b></div>
+              <div><span>Phone</span><b>{isWalkIn ? 'No phone' : (phone || '—')}</b></div>
+              <div><span>Order date</span><b>{orderDate.replace('T', ' ') || '—'}</b></div>
+            </div>
+            {stockShortages.length > 0 && <p className="billing-review-warning"><b>Stock issue:</b> {stockShortages.map(item => `${item.name} short by ${item.shortage.toFixed(3)} ${item.unit}`).join('; ')}.</p>}
+            {hasZeroPrice && <p className="billing-review-warning">An item has a ₹0 selling price. Check pricing before completing the order.</p>}
+            <section aria-label="Order items">
+              <h3>Items <span>{lines.length}</span></h3>
+              <ul className="billing-review-items">
+                {lines.map(({ line, rate, discount, total, unitLabel }) => <li key={line.key}>
+                  <div><b>{line.name}</b><small>{line.quantity} {unitLabel} × {money(rate)}{discount > 0 && ` · Discount ${money(discount)}`}</small></div>
+                  <strong>{money(total)}</strong>
+                </li>)}
+              </ul>
+            </section>
+            <div className="billing-review-summary">
+              <section aria-label="Bill summary">
+                <h3>Bill summary</h3>
+                <div><span>Discount</span><b>{money(totalDiscount)}</b></div>
+                <div><span>Taxable value</span><b>{money(taxableTotal)}</b></div>
+                <div><span>CGST</span><b>{money(round2(gstTotal / 2))}</b></div>
+                <div><span>SGST</span><b>{money(round2(gstTotal - gstTotal / 2))}</b></div>
+                <div className="billing-review-total"><span>Bill total</span><b>{money(grandTotal)}</b></div>
+              </section>
+              <section aria-label="Payment details">
+                <h3>Payment</h3>
+                <div><span>Method</span><b>{paymentMode}</b></div>
+                {editing && <div><span>Already paid</span><b>{money(paid)}</b></div>}
+                <div><span>{editing ? 'Received now' : 'Amount received'}</span><b>{money(editing ? paymentNow : paid)}</b></div>
+                <div><span>Status</span><b>{paymentStatus}</b></div>
+                {balanceAfter !== null && <div><span>{isWalkIn ? 'Invoice balance' : `Customer balance after ${editing ? 'update' : 'sale'}`}</span><b>{money(balanceAfter)}</b></div>}
+              </section>
+            </div>
+          </div>
+          <div className="billing-review-footer"><button type="button" className="secondary-btn" onClick={() => reviewDialogRef.current?.close()}>Back to order</button></div>
+        </dialog>}
 
         {error && <div className="error-banner">{error}</div>}
         {message && <div className="success-banner">{message}</div>}
 
         <div className="modal-actions">
           <button type="button" className="secondary-btn" onClick={() => setCart([newRow()])} disabled={saving}>Clear</button>
-          <button type="button" className="secondary-btn" onClick={() => setReviewing(r => !r)} disabled={saving || !lines.length}>{reviewing ? 'Hide review' : 'Review order'}</button>
-          <button type="button" className="primary-btn" onClick={saveOrder} disabled={saving}>{saving ? (editing ? 'Saving order…' : 'Completing sale…') : editing ? paymentNow > 0 ? 'Save changes & payment' : 'Save changes' : 'Complete sale'}</button>
+          <button type="button" className="secondary-btn" onClick={() => setReviewing(true)} disabled={saving || !lines.length}>Review order</button>
+          <button type="button" className="primary-btn" onClick={saveOrder} disabled={saving}>{saving ? (editing ? 'Saving order…' : 'Completing sale…') : editing ? paymentNow > 0 ? 'Confirm Order & payment' : 'Confirm Order' : 'Complete sale'}</button>
         </div>
       </div>
     </div>

@@ -1,21 +1,12 @@
 import './Suppliers.css'
 
 import { useEffect, useState } from 'react'
-import { Plus, Search, Edit, Trash2, X, Users, RefreshCw, RotateCcw } from 'lucide-react'
-
-const emptyForm = {
-  name: '',
-  contactPerson: '',
-  phone: '',
-  email: '',
-  gstin: '',
-  address: ''
-}
+import { Plus, Search, Edit, Trash2, Users, RefreshCw, RotateCcw } from 'lucide-react'
+import SupplierModal from './SupplierModal'
 
 export default function Suppliers() {
   const [suppliers, setSuppliers] = useState([])
-  const [form, setForm] = useState(emptyForm)
-  const [editingId, setEditingId] = useState(null)
+  const [editingSupplier, setEditingSupplier] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(false)
@@ -71,88 +62,24 @@ export default function Suppliers() {
   }, [success])
 
   function openAddForm() {
-    setEditingId(null)
-    setForm(emptyForm)
+    setEditingSupplier(null)
     setError('')
     setSuccess('')
     setShowForm(true)
   }
 
   function openEditForm(supplier) {
-    setEditingId(supplier.id)
-    setForm({
-      name: supplier.name || '',
-      contactPerson: supplier.contactPerson || '',
-      phone: supplier.phone || '',
-      email: supplier.email || '',
-      gstin: supplier.gstin || '',
-      address: supplier.address || ''
-    })
+    setEditingSupplier(supplier)
     setError('')
     setSuccess('')
     setShowForm(true)
   }
 
-  function handleChange(event) {
-    const { name, value } = event.target
-    setForm(previous => ({
-      ...previous,
-      [name]: value
-    }))
-  }
-
-  async function saveSupplier(event) {
-    event.preventDefault()
-    setError('')
-    setSuccess('')
-
-    if (!form.name.trim()) {
-      setError('Supplier name is required')
-      return
-    }
-
-    if (!form.phone.trim()) {
-      setError('Phone number is required')
-      return
-    }
-
-    const url = editingId
-      ? `/api/suppliers/${editingId}`
-      : '/api/suppliers'
-
-    try {
-      const response = await fetch(url, {
-        method: editingId ? 'PUT' : 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          ...form,
-          name: form.name.trim(),
-          contactPerson: form.contactPerson.trim(),
-          phone: form.phone.trim(),
-          email: form.email.trim(),
-          gstin: form.gstin.trim(),
-          address: form.address.trim()
-        })
-      })
-
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}))
-        throw new Error(result.message || 'Unable to save supplier')
-      }
-
-      setShowForm(false)
-      setForm(emptyForm)
-      setEditingId(null)
-      setSuccess(editingId
-        ? 'Supplier updated successfully'
-        : 'Supplier added successfully')
-
-      await loadSuppliers(showInactive)
-    } catch (err) {
-      setError(err.message || 'Error saving supplier')
-    }
+  async function supplierSaved() {
+    setShowForm(false)
+    setSuccess(editingSupplier ? 'Supplier updated successfully' : 'Supplier added successfully')
+    setEditingSupplier(null)
+    await loadSuppliers(showInactive)
   }
 
   async function deactivateSupplier(supplier) {
@@ -374,118 +301,7 @@ export default function Suppliers() {
         </div>
       </div>
 
-      {showForm && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <div>
-                <h3>{editingId ? 'Edit Supplier' : 'Add New Supplier'}</h3>
-                <p>Enter supplier details below.</p>
-              </div>
-
-              <button
-                className="icon-btn"
-                type="button"
-                onClick={() => setShowForm(false)}
-              >
-                <X size={19} />
-              </button>
-            </div>
-
-            <form onSubmit={saveSupplier}>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label>Supplier Name *</label>
-                  <input
-                    name="name"
-                    value={form.name}
-                    onChange={handleChange}
-                    placeholder="Enter supplier name"
-                    maxLength={150}
-                    required
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>Contact Person</label>
-                  <input
-                    name="contactPerson"
-                    value={form.contactPerson}
-                    onChange={handleChange}
-                    placeholder="Enter contact person"
-                    maxLength={100}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>Phone Number *</label>
-                  <input
-                    name="phone"
-                    value={form.phone}
-                    onChange={handleChange}
-                    placeholder="Enter phone number"
-                    maxLength={20}
-                    required
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>Email</label>
-                  <input
-                    type="email"
-                    name="email"
-                    value={form.email}
-                    onChange={handleChange}
-                    placeholder="Enter email address"
-                    maxLength={150}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>GSTIN</label>
-                  <input
-                    name="gstin"
-                    value={form.gstin}
-                    onChange={handleChange}
-                    placeholder="Enter GSTIN"
-                    maxLength={15}
-                  />
-                </div>
-
-                <div className="form-group full-width">
-                  <label>Address</label>
-                  <textarea
-                    name="address"
-                    value={form.address}
-                    onChange={handleChange}
-                    placeholder="Enter supplier address"
-                    maxLength={500}
-                    rows="3"
-                  />
-                </div>
-              </div>
-
-              {error && (
-                <div className="error-message">{error}</div>
-              )}
-
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </button>
-
-                <button type="submit" className="primary-btn">
-                  {editingId ? 'Update Supplier' : 'Save Supplier'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {showForm && <SupplierModal supplier={editingSupplier} onClose={() => setShowForm(false)} onSaved={supplierSaved} />}
     </div>
   )
 }

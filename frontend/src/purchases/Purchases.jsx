@@ -1,6 +1,7 @@
 import './Purchases.css'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, RefreshCw, Search, X, Trash2, Send, PackageCheck, Ban, ArrowLeft } from 'lucide-react'
+import SupplierModal from '../suppliers/SupplierModal'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const money = value => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -25,6 +26,7 @@ export default function Purchases() {
   const [success, setSuccess] = useState('')
   const [search, setSearch] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const [showSupplierForm, setShowSupplierForm] = useState(false)
   const [supplierId, setSupplierId] = useState('')
   const [purchaseDate, setPurchaseDate] = useState(today())
   const [selected, setSelected] = useState(null)
@@ -43,10 +45,19 @@ export default function Purchases() {
   async function loadLookups() {
     try {
       const [s, p] = await Promise.all([api('/api/suppliers'), api('/api/products')])
-      setSuppliers(s); setProducts(p)
+      setSuppliers(current => [...s, ...current.filter(item => !s.some(supplier => supplier.id === item.id))]); setProducts(p)
     } catch (e) { setError(e.message) }
   }
   useEffect(() => { loadPurchases(); loadLookups() }, [])
+
+  function supplierSaved(supplier) {
+    setSuppliers(current => [...current.filter(item => item.id !== supplier.id), supplier]
+      .sort((a, b) => a.name.localeCompare(b.name)))
+    setSupplierId(String(supplier.id))
+    setShowSupplierForm(false)
+    setError('')
+    setSuccess('Supplier added successfully.')
+  }
 
   async function openPurchase(purchase) {
     setSelected(purchase); setError(''); setSuccess(''); setItemForm(emptyItem); setUnits([])
@@ -131,15 +142,17 @@ export default function Purchases() {
 
   if (selected) return (
     <div className="purchase-page content">
-      <div className="purchase-heading">
-        <div><button className="purchase-back" onClick={() => { setSelected(null); setError(''); setSuccess('') }}><ArrowLeft size={16}/> Back to purchases</button><h2>{selected.purchaseNumber || `Purchase #${selected.id}`}</h2><p>{selectedSupplier} · {selected.purchaseDate || '-'}</p></div>
-        <span className={`purchase-status ${String(selected.status || '').toLowerCase()}`}>{selected.status || 'UNKNOWN'}</span>
-      </div>
-      {error && <div className="purchase-alert error">{error}</div>}{success && <div className="purchase-alert success">{success}</div>}
-      <div className="purchase-summary-grid">
-        <div><span>Subtotal</span><strong>{money(selected.subtotal)}</strong></div><div><span>GST</span><strong>{money(selected.gstAmount)}</strong></div><div><span>Grand total</span><strong>{money(selected.grandTotal)}</strong></div>
-      </div>
-      {canEdit && <section className="purchase-card">
+      <div className="purchase-card purchase-detail">
+        <div className="purchase-heading">
+          <div><button className="purchase-back" onClick={() => { setSelected(null); setError(''); setSuccess('') }}><ArrowLeft size={16}/> Back to purchases</button><h2>{selected.purchaseNumber || `Purchase #${selected.id}`}</h2><p>{selectedSupplier} · {selected.purchaseDate || '-'}</p></div>
+          <span className={`purchase-status ${String(selected.status || '').toLowerCase()}`}>{selected.status || 'UNKNOWN'}</span>
+        </div>
+        {error && <div className="purchase-alert error">{error}</div>}{success && <div className="purchase-alert success">{success}</div>}
+        <div className="purchase-summary-grid">
+          <span className="purchase-summary-title">Purchase summary</span>
+          <div><span>Subtotal</span><strong>{money(selected.subtotal)}</strong></div><div><span>GST</span><strong>{money(selected.gstAmount)}</strong></div><div><span>Grand total</span><strong>{money(selected.grandTotal)}</strong></div>
+        </div>
+      {canEdit && <section className="purchase-detail-section">
         <div className="purchase-card-title"><div><h3>Add purchase item</h3><p>Purchase price is entered per selected purchase unit, excluding GST.</p></div></div>
         <form className="purchase-item-form" onSubmit={addItem}>
           <label>Product *<select required value={itemForm.productId} onChange={e => { setItemForm(v => ({ ...v, productId: e.target.value, unitId: '' })); loadUnits(e.target.value) }}><option value="">Select product</option>{products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}</select></label>
@@ -150,7 +163,7 @@ export default function Purchases() {
           <button className="purchase-primary" disabled={busy || !products.length}><Plus size={16}/> Add item</button>
         </form>
       </section>}
-      <section className="purchase-card">
+      <section className="purchase-detail-section">
         <div className="purchase-card-title"><div><h3>Purchase items</h3><p>{items.length} item(s) in this purchase</p></div></div>
         <div className="purchase-table-wrap"><table className="purchase-table"><thead><tr><th>Product</th><th>Unit</th><th>Quantity</th><th>Base quantity</th><th>Unit price</th><th>GST</th><th>Line total</th>{canEdit && <th>Action</th>}</tr></thead><tbody>
           {items.length === 0 ? <tr><td colSpan={canEdit ? 8 : 7} className="purchase-empty">No items added yet.</td></tr> : items.map(item => <tr key={item.id}><td><strong>{item.productName || item.product?.name || `Product #${item.productId}`}</strong></td><td>{item.unitName || item.productUnit?.unitName || '-'}</td><td>{item.quantity}</td><td>{item.baseQuantity}</td><td>{money(item.purchasePrice)}</td><td>{money(item.gstAmount)} ({item.gstRate || 0}%)</td><td>{money(item.lineTotal)}</td>{canEdit && <td><button className="purchase-icon danger" title="Remove item" onClick={() => removeItem(item)}><Trash2 size={15}/></button></td>}</tr>)}
@@ -164,6 +177,7 @@ export default function Purchases() {
         {selected.status === 'CANCELLED' && <p className="purchase-note">Cancellation reason: {selected.cancellationReason || 'Not provided'}</p>}
         {selected.status !== 'RECEIVED' && <button className="purchase-danger" disabled={busy} onClick={deletePurchase}><Trash2 size={15}/> Delete purchase</button>}
       </section>
+      </div>
     </div>
   )
 
@@ -172,18 +186,19 @@ export default function Purchases() {
       {error && <div className="purchase-alert error">{error}</div>}{success && <div className="purchase-alert success">{success}</div>}
       <div className="purchase-summary-grid"><div><span>Total purchases</span><strong>{purchases.length}</strong></div><div><span>Pending receiving</span><strong>{purchases.filter(p => p.status === 'PENDING').length}</strong></div><div><span>Received purchases</span><strong>{purchases.filter(p => p.status === 'RECEIVED').length}</strong></div></div>
       <section className="purchase-card">
-        <div className="purchase-card-title"><div><h3>Purchase register</h3><p>View and manage purchase records.</p></div><div className="purchase-card-actions"><button className="purchase-secondary" onClick={loadPurchases} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="purchase-primary" onClick={() => { setShowCreate(true); setError('') }}><Plus size={15}/> New Purchase</button></div></div>
+        <div className="purchase-card-title"><div><h3>Purchase register</h3><p>View and manage purchase records.</p></div><div className="purchase-card-actions"><button className="purchase-secondary" onClick={loadPurchases} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="purchase-secondary" onClick={() => setShowSupplierForm(true)}><Plus size={15}/> Add Supplier</button><button className="purchase-primary" onClick={() => { setShowCreate(true); setError('') }}><Plus size={15}/> New Purchase</button></div></div>
         <div className="purchase-toolbar"><div className="purchase-search"><Search size={16}/><input placeholder="Search purchase number, supplier or status..." value={search} onChange={e => setSearch(e.target.value)}/></div></div>
         <div className="purchase-table-wrap"><table className="purchase-table">        <thead><tr><th>Purchase No.</th><th>Date</th><th>Supplier</th><th>Subtotal</th><th>GST</th><th>Grand total</th><th>Status</th></tr></thead><tbody>
                   {loading ? <tr><td colSpan="7" className="purchase-empty">Loading purchases...</td></tr> : filtered.length === 0 ? <tr><td colSpan="7" className="purchase-empty">No purchases found. Create your first purchase.</td></tr> : filtered.map(p => <tr key={p.id}><td><button className="purchase-link" title="View purchase details" onClick={() => openPurchase(p)}>{p.purchaseNumber || `PUR-${p.id}`}</button></td><td>{p.purchaseDate || '-'}</td><td>{p.supplier?.name || p.supplierName || '-'}</td><td>{money(p.subtotal)}</td><td>{money(p.gstAmount)}</td><td><strong>{money(p.grandTotal)}</strong></td><td><span className={`purchase-status ${String(p.status || '').toLowerCase()}`}>{p.status}</span></td></tr>)}
         </tbody></table></div>
       </section>
-      {showCreate && <div className="purchase-modal-backdrop"><form className="purchase-modal" onSubmit={createDraft}><div className="purchase-modal-head"><div><h3>Create purchase draft</h3><p>Select supplier and purchase date to start.</p></div><button type="button" className="purchase-icon" onClick={() => setShowCreate(false)}><X size={18}/></button></div>
+      {showCreate && !showSupplierForm && <div className="purchase-modal-backdrop"><form className="purchase-modal" onSubmit={createDraft}><div className="purchase-modal-head"><div><h3>Create purchase draft</h3><p>Select supplier and purchase date to start.</p></div><button type="button" className="purchase-icon" onClick={() => setShowCreate(false)} aria-label="Close purchase draft"><X size={18}/></button></div>
         <label>Supplier *<select required value={supplierId} onChange={e => setSupplierId(e.target.value)}><option value="">Select supplier</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Purchase date *<input required type="date" value={purchaseDate} onChange={e => setPurchaseDate(e.target.value)}/></label>
         {suppliers.length === 0 && <p className="purchase-note">No active suppliers found. Add a supplier before creating a purchase.</p>}
         <div className="purchase-modal-actions"><button type="button" className="purchase-secondary" onClick={() => setShowCreate(false)}>Close</button><button className="purchase-primary" disabled={busy || suppliers.length === 0}>Create draft</button></div>
       </form></div>}
+      {showSupplierForm && <SupplierModal onClose={() => setShowSupplierForm(false)} onSaved={supplierSaved} />}
     </div>
   )
 }
