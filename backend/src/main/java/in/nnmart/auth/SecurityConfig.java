@@ -40,7 +40,8 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/error", "/api/health").permitAll()
+                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico", "/error", "/api/health").permitAll()
+                .requestMatchers(HttpMethod.PUT, "/api/settings/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.DELETE,
                     "/api/expenses/**",
                     "/api/expense-categories/**",

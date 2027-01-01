@@ -87,6 +87,7 @@ function applyDraftSnapshot(snapshot, setters) {
   if (!snapshot) return
   setters.setCustomerName(snapshot.customerName || '')
   setters.setPhone(snapshot.phone || '')
+  setters.setCustomerType(snapshot.customerType || 'RETAIL')
   setters.setSelectedCustomerId(snapshot.customerId ?? null)
   setters.setIsWalkIn(Boolean(snapshot.isWalkIn))
   setters.setOrderDate(snapshot.orderDate || toLocalInput(new Date()))
@@ -195,6 +196,7 @@ export default function Billing() {
   const [products, setProducts] = useState([])
   const [customerName, setCustomerName] = useState(initialDraft?.customerName || '')
   const [phone, setPhone] = useState(initialDraft?.phone || '')
+  const [customerType, setCustomerType] = useState(initialDraft?.customerType || 'RETAIL')
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialDraft?.customerId ?? null)
   const [isWalkIn, setIsWalkIn] = useState(Boolean(initialDraft?.isWalkIn))
   const [orderDate, setOrderDate] = useState(initialDraft?.orderDate || toLocalInput(new Date()))
@@ -210,6 +212,7 @@ export default function Billing() {
   const [reviewing, setReviewing] = useState(Boolean(initialDraft?.reviewing))
   const [saving, setSaving] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
+  const [pdfSavedPath, setPdfSavedPath] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [view, setView] = useState(initialDraft ? 'new' : 'list')
@@ -246,6 +249,7 @@ export default function Billing() {
         ...parseOrder(invoice),
         customerName: customer.name,
         customerPhone: customer.phone,
+        customerType: customer.customerType || 'RETAIL',
         customerOutstandingBalance: Number(customer.outstandingBalance || 0)
       }))
     }))
@@ -306,7 +310,7 @@ export default function Billing() {
           }
         } catch { /* Keep the stored snapshot if the backend cannot be reached. */ }
         if (cancelled) return
-        applyDraftSnapshot(restored, { setCustomerName, setPhone, setSelectedCustomerId, setIsWalkIn, setOrderDate, setCart, setPaymentMode, setAmountPaid, setReviewing, setEditing, setView })
+        applyDraftSnapshot(restored, { setCustomerName, setPhone, setCustomerType, setSelectedCustomerId, setIsWalkIn, setOrderDate, setCart, setPaymentMode, setAmountPaid, setReviewing, setEditing, setView })
       }
       try {
         const response = await fetch(`/api/billing-drafts/${draftSessionId}`)
@@ -415,6 +419,7 @@ export default function Billing() {
     }))
     setCustomerName(order.customerName)
     setPhone(order.customerPhone)
+    setCustomerType(order.customerType || 'RETAIL')
     setSelectedCustomerId(order.customerId ?? null)
     setIsWalkIn(order.customerPhone === WALK_IN_PHONE)
     setOrderDate(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(order.date)
@@ -430,32 +435,24 @@ export default function Billing() {
 
   function openOrder(order) {
     setMessage('')
+    setPdfSavedPath('')
+    setError('')
     setSelectedOrder(order)
     setView('detail')
   }
 
-  async function downloadInvoicePdf(order) {
+  async function downloadSavedInvoice(order) {
     setError('')
+    setPdfSavedPath('')
     setDownloadingPdf(true)
     try {
-      if (!invoiceSheetRef.current) throw new Error('Invoice is not available')
-      const sheet = invoiceSheetRef.current.cloneNode(true)
-      sheet.classList.add('billing-pdf')
-      sheet.querySelector('.error-banner')?.remove()
-      const customerName = String(order.customerName || '').toLowerCase().replace(/[\s<>:"/\\|?*\x00-\x1f]/g, '') || 'customer'
-      const date = toLocalInput(new Date()).slice(0, 10).replace(/-/g, '')
-      const filename = `${customerName}${date}.pdf`
-      const { default: html2pdf } = await import('html2pdf.js')
-      await html2pdf().set({
-        filename,
-        margin: 10,
-        pagebreak: { mode: ['css'], avoid: ['tr', '.invoice-head', '.invoice-totals div'] },
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      }).from(sheet).save()
+      const response = await fetch(`/api/invoices/${order.id}/pdf?documentType=${documentType}`, { method: 'POST' })
+      if (!response.ok) throw new Error(await readError(response, 'Could not save the invoice PDF'))
+      const result = await response.json()
+      setPdfSavedPath(result.savedPath || '')
+      setMessage(`PDF saved to ${result.savedPath || 'the configured invoice folder'}`)
     } catch (err) {
-      setError(`Could not download PDF: ${err.message || 'Please try again'}`)
+      setError(err.message || 'Could not save the invoice PDF')
     } finally {
       setDownloadingPdf(false)
     }
@@ -633,6 +630,7 @@ export default function Billing() {
   function selectCustomerSuggestion(customer) {
     setCustomerName(customer.name || '')
     setPhone(customer.phone || '')
+    setCustomerType(customer.customerType || 'RETAIL')
     setSelectedCustomerId(customer.id)
     setCustomerSuggestionsOpen(false)
     setActiveCustomerSuggestion(-1)
@@ -663,7 +661,7 @@ export default function Billing() {
 
   if (!draftClosedRef.current && view === 'new' && !editing) {
     latestDraftRef.current = {
-      customerId: matchedCustomer?.id ?? selectedCustomerId ?? null, customerName, phone, isWalkIn, orderDate,
+      customerId: matchedCustomer?.id ?? selectedCustomerId ?? null, customerName, phone, customerType, isWalkIn, orderDate,
       cart, paymentMode, amountPaid, reviewing,
       status: stockShortages.length ? 'STOCK_ISSUE' : lines.length ? 'READY' : 'DRAFT',
       savedAt: latestDraftRef.current?.savedAt || new Date().toISOString()
@@ -676,6 +674,7 @@ export default function Billing() {
       customerId: matchedCustomer?.id ?? selectedCustomerId ?? null,
       customerName,
       phone,
+      customerType,
       isWalkIn,
       orderDate,
       cart,
@@ -726,7 +725,7 @@ export default function Billing() {
   async function createCustomer() {
     const body = isWalkIn
       ? { name: WALK_IN_NAME, phone: WALK_IN_PHONE, customerType: 'RETAIL' }
-      : { name: customerName.trim(), phone: phone.trim(), customerType: 'RETAIL' }
+      : { name: customerName.trim(), phone: phone.trim(), customerType }
     const response = await fetch('/api/customers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -736,9 +735,32 @@ export default function Billing() {
     return (await response.json()).id
   }
 
+  async function updateExistingCustomerType(customerId) {
+    const customer = customers.find(item => item.id === customerId)
+    if (!customer || customer.customerType === customerType) return
+    const response = await fetch(`/api/customers/${customerId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: customer.name,
+        phone: customer.phone,
+        email: customer.email,
+        gstin: customer.gstin,
+        customerType,
+        address: customer.address,
+        city: customer.city,
+        state: customer.state,
+        pincode: customer.pincode,
+        creditLimit: customer.creditLimit
+      })
+    })
+    if (!response.ok) throw new Error(await readError(response, 'Could not update the customer type'))
+  }
+
   function resetOrder() {
     setCustomerName('')
     setPhone('')
+    setCustomerType('RETAIL')
     setSelectedCustomerId(null)
     setIsWalkIn(false)
     setOrderDate(toLocalInput(new Date()))
@@ -801,6 +823,7 @@ export default function Billing() {
     setSaving(true)
     try {
       const customerId = matchedCustomer ? matchedCustomer.id : await createCustomer()
+      if (matchedCustomer) await updateExistingCustomerType(customerId)
       const items = lines.map(item => ({
         productName: item.line.name,
         productId: item.line.productId,
@@ -990,11 +1013,11 @@ export default function Billing() {
               <button type="button" className={documentType === 'tax' ? 'doc-option active' : 'doc-option'} aria-pressed={documentType === 'tax'} onClick={() => setDocumentType('tax')}>Tax invoice</button>
               <button type="button" className={documentType === 'bill' ? 'doc-option active' : 'doc-option'} aria-pressed={documentType === 'bill'} onClick={() => setDocumentType('bill')}>Bill</button>
             </div>
-            <button type="button" className="secondary-btn" onClick={() => window.print()}>Print {documentType === 'tax' ? 'tax invoice' : 'bill'}</button>
-            <button type="button" className="secondary-btn" onClick={() => downloadInvoicePdf(order)} disabled={downloadingPdf}>{downloadingPdf ? 'Preparing PDF...' : 'Download PDF'}</button>
+            <button type="button" className="secondary-btn" onClick={() => downloadSavedInvoice(order)} disabled={downloadingPdf}>{downloadingPdf ? 'Saving PDF...' : `Download ${documentType === 'tax' ? 'tax invoice' : 'bill'}`}</button>
             <button type="button" className="secondary-btn" onClick={() => setView('list')}>Close</button>
           </div>
         </div>
+        {pdfSavedPath && <div className="success-banner no-print" role="status">PDF saved to {pdfSavedPath}</div>}
         <div className="billing-body invoice-sheet" ref={invoiceSheetRef}>
           {error && <div className="error-banner">{error}</div>}
           <div className="invoice-head">
@@ -1111,7 +1134,7 @@ export default function Billing() {
                 onChange={event => { setCustomerName(event.target.value); if (selectedCustomerId != null) setPhone(''); setSelectedCustomerId(null); setCustomerSuggestionsOpen(true); setActiveCustomerSuggestion(-1) }}
                 placeholder="Search existing customer or enter a new name"
               />
-              {!isWalkIn && customerName && <button type="button" className="billing-customer-clear" aria-label="Clear customer" onClick={() => { setCustomerName(''); setPhone(''); setSelectedCustomerId(null); setCustomerSuggestionsOpen(true); setActiveCustomerSuggestion(-1) }}><X size={15}/></button>}
+              {!isWalkIn && customerName && <button type="button" className="billing-customer-clear" aria-label="Clear customer" onClick={() => { setCustomerName(''); setPhone(''); setCustomerType('RETAIL'); setSelectedCustomerId(null); setCustomerSuggestionsOpen(true); setActiveCustomerSuggestion(-1) }}><X size={15}/></button>}
               {!isWalkIn && customerSuggestionsOpen && <div id="billing-customer-suggestions" className="billing-customer-suggestions" role="listbox" aria-label="Customer suggestions">
                 {customerSuggestions.length ? customerSuggestions.map((customer, index) => <button
                   type="button"
@@ -1127,6 +1150,14 @@ export default function Billing() {
           </Field>
           <Field label="Phone">
             <input value={isWalkIn ? WALK_IN_PHONE : phone} disabled={isWalkIn} onChange={e => { setPhone(e.target.value); setSelectedCustomerId(null) }} placeholder="Phone number" />
+          </Field>
+          <Field label="Customer type">
+            <select value={isWalkIn ? 'RETAIL' : customerType} disabled={isWalkIn} onChange={e => setCustomerType(e.target.value)}>
+              <option value="RETAIL">RETAIL</option>
+              <option value="HOTEL">HOTEL</option>
+              <option value="WHOLESALE">WHOLESALE</option>
+              <option value="B2B">B2B</option>
+            </select>
           </Field>
           <Field label="Order date">
             <input type="datetime-local" value={orderDate} onChange={e => setOrderDate(e.target.value)} />
@@ -1326,7 +1357,7 @@ export default function Billing() {
         <div className="modal-actions">
           <button type="button" className="secondary-btn" onClick={() => setCart([newRow()])} disabled={saving}>Clear</button>
           <button type="button" className="secondary-btn" onClick={() => setReviewing(true)} disabled={saving || !lines.length}>Review order</button>
-          <button type="button" className="primary-btn" onClick={saveOrder} disabled={saving}>{saving ? (editing ? 'Saving order…' : 'Completing sale…') : editing ? paymentNow > 0 ? 'Confirm Order & payment' : 'Confirm Order' : 'Complete sale'}</button>
+          <button type="button" className="primary-btn" onClick={saveOrder} disabled={saving}>{saving ? (editing ? 'Saving order…' : 'Confirming order…') : editing ? paymentNow > 0 ? 'Confirm Order & payment' : 'Confirm Order' : 'Confirm order'}</button>
         </div>
       </div>
     </div>

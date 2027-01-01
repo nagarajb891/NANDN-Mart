@@ -26,7 +26,7 @@ public record CustomerRequest(
         @Pattern(regexp = "(?i)^([0-9A-Z]{15})?$", message = "GSTIN must be exactly 15 letters or digits")
         String gstin,
 
-        @Pattern(regexp = "^(RETAIL|WHOLESALE|B2B)$", message = "Customer type must be RETAIL, WHOLESALE or B2B")
+        @Pattern(regexp = "^(RETAIL|HOTEL|WHOLESALE|B2B)$", message = "Customer type must be RETAIL, HOTEL, WHOLESALE or B2B")
         String customerType,
 
         @Size(max = 500, message = "Address must be 500 characters or fewer")

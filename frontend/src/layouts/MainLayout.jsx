@@ -8,6 +8,7 @@ const pageSubtitles = {
   'Billing / POS': 'Create customer bills from products, record the payment and track the balance.',
   'Customer Returns': 'Record returned goods, preserve return history and update stock by condition.',
   Expenses: 'Record shop expenses, track recurring bills and review monthly reports.',
+  Settings: 'Configure where invoice PDFs are saved.',
   Access: 'Add staff and owners, change their roles, and turn their login access on or off.',
 }
 const nav = [

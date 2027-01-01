@@ -1,2 +1,14 @@
-/* Module-specific styles for Settings.
-   Add styles here without changing styles used by other modules. */
+.settings-page { max-width: 1080px; }
+.settings-card { overflow: hidden; }
+.settings-card-heading { padding: 22px 24px; border-bottom: 1px solid #edf0ed; }
+.settings-card-heading h2 { margin: 0; font: 700 16px Manrope, sans-serif; color: #202a24; }
+.settings-card-heading p { margin: 6px 0 0; color: #879189; font-size: 12px; }
+.settings-form { display: grid; gap: 10px; padding: 24px; max-width: 760px; }
+.settings-form label { color: #526156; font-size: 11px; font-weight: 700; }
+.settings-form input { min-height: 42px; width: 100%; border: 1px solid #dfe6df; border-radius: 7px; background: white; color: #202a24; padding: 0 12px; font-size: 12px; }
+.settings-form input:focus { outline: 0; border-color: #609773; box-shadow: 0 0 0 3px rgba(96, 151, 115, .10); }
+.settings-help { margin: 0; color: #7d897f; font-size: 11px; line-height: 1.6; }
+.settings-help code { color: #315e40; font-size: 10px; }
+.settings-actions { display: flex; justify-content: flex-end; padding-top: 8px; }
+.settings-feedback { margin: 16px 24px 0; }
+@media (max-width: 620px) { .settings-card-heading, .settings-form { padding: 17px; } .settings-feedback { margin-left: 17px; margin-right: 17px; } }

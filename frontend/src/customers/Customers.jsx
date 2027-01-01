@@ -29,7 +29,7 @@ const emptyInvoice = {
   notes: ''
 }
 
-const customerTypes = ['RETAIL', 'WHOLESALE', 'B2B']
+const customerTypes = ['RETAIL', 'HOTEL', 'WHOLESALE', 'B2B']
 const paymentModes = ['CASH', 'UPI', 'CARD', 'BANK', 'OTHER']
 
 function money(value) {

@@ -14,6 +14,7 @@ import CustomerReturns from './customers/CustomerReturns'
 import Expenses from './expenses/Expenses'
 import AccessManagement from './components/AccessManagement'
 import PlaceholderPage from './components/PlaceholderPage'
+import SettingsPage from './settings/Settings'
 
 const initialForm = { sku:'', name:'', category:'', description:'', barcode:'', unit:'pcs', minimumStock:'0', purchasePrice:'0', sellingPrice:'0', gstRate:'0', hsnCode:'' }
 const initialUnitForm = {unitName:'',unitType:'BOTH',baseQuantity:'1',purchasePrice:'',sellingPrice:''}
@@ -205,7 +206,8 @@ export default function App() {
     {page==='Customer Returns'&&<CustomerReturns/>}
     {page==='Expenses'&&<Expenses/>}
     {page==='Access'&&<AccessManagement/>}
-    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Customer Returns','Expenses','Access'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
+    {page==='Settings'&&<SettingsPage/>}
+    {!['Dashboard','Billing / POS','Products','Inventory','Suppliers','Purchases','Customers','Payments','Customer Returns','Expenses','Access','Settings'].includes(page)&&<PlaceholderPage page={page} onNavigate={navigate}/>}
     </>}
   </MainLayout>
 }

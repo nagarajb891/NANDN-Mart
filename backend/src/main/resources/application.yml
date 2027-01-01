@@ -1,5 +1,5 @@
 server:
-  address: 0.0.0.0
+  address: 127.0.0.1
   port: 8080
 
 spring:
@@ -35,7 +35,7 @@ logging:
 nnmart:
   auth:
     owner-username: ${OWNER_USERNAME:admin}
-    owner-password: ${ADMIN_PASSWORD:}
+    owner-password: ${ADMIN_PASSWORD:password}
   invoice:
     storage-path: ${INVOICE_STORAGE_PATH:C:/NNMart/Invoices}
   expense:

@@ -20,6 +20,7 @@ public record InvoicePdfRequest(
     String customerName,
     String customerPhone,
     String customerGstin,
+    String customerType,
     String businessName,
     String businessGstin,
     String businessAddress,

@@ -12,29 +12,34 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import in.nnmart.common.AppSettingsService;
 
 @Service
 public class InvoicePdfService {
-    private static final DateTimeFormatter FOLDER_DATE =
-        DateTimeFormatter.ISO_LOCAL_DATE;
+    private static final DateTimeFormatter FOLDER_YEAR = DateTimeFormatter.ofPattern("yyyy");
+    private static final DateTimeFormatter FOLDER_MONTH = DateTimeFormatter.ofPattern("MM");
+    private static final DateTimeFormatter FOLDER_DAY = DateTimeFormatter.ofPattern("dd");
 
-    private final Path invoiceRoot;
+    private final AppSettingsService settings;
 
-    public InvoicePdfService(
-        @Value("${nnmart.invoice.storage-path:C:/NNMart/Invoices}") String storagePath
-    ) {
-        this.invoiceRoot = Paths.get(storagePath).toAbsolutePath().normalize();
+    public InvoicePdfService(AppSettingsService settings) {
+        this.settings = settings;
     }
 
     /**
-     * Creates: <invoiceRoot>/<yyyy-MM-dd>/Invoice_<invoiceNumber>.pdf
-     * CREATE_NEW prevents an existing PDF from being silently overwritten.
+     * Creates: <invoiceRoot>/<yyyy>/<MM>/<dd>/Invoice_<invoiceNumber>.pdf
      */
     public Path generate(InvoicePdfRequest invoice) throws IOException {
+        return generate(invoice, "tax");
+    }
+
+    public Path generate(InvoicePdfRequest invoice, String documentType) throws IOException {
+        Path invoiceRoot = Paths.get(settings.invoiceStoragePath()).toAbsolutePath().normalize();
         LocalDate date = invoice.invoiceDate();
-        Path dayFolder = invoiceRoot.resolve(date.format(FOLDER_DATE)).normalize();
+        Path dayFolder = invoiceRoot.resolve(date.format(FOLDER_YEAR))
+            .resolve(date.format(FOLDER_MONTH))
+            .resolve(date.format(FOLDER_DAY)).normalize();
 
         if (!dayFolder.startsWith(invoiceRoot)) {
             throw new IOException("Invalid invoice date folder");
@@ -48,71 +53,110 @@ public class InvoicePdfService {
         }
 
         Path target = dayFolder.resolve("Invoice_" + safeNumber + ".pdf");
-        if (Files.exists(target)) {
-            throw new FileAlreadyExistsException(
-                "PDF already exists for invoice " + invoice.invoiceNumber()
-            );
-        }
-
-        // Build in memory first, then create the final file without overwriting.
+        // Reprinting an edited invoice replaces its saved copy atomically.
         try (PDDocument document = new PDDocument()) {
             PDPage page = new PDPage(PDRectangle.A4);
             document.addPage(page);
 
             try (PDPageContentStream cs = new PDPageContentStream(document, page)) {
+                boolean taxInvoice = !"bill".equalsIgnoreCase(documentType);
                 float y = 790;
-                y = line(cs, 50, y, "N&N MART", 20, true);
-                y = line(cs, 50, y - 4, safeText(invoice.businessAddress()), 9, false);
-                y = line(cs, 50, y - 2, "GSTIN: " + safeText(invoice.businessGstin()), 9, false);
-                y = line(cs, 50, y - 20, "TAX INVOICE", 15, true);
-                y = line(cs, 50, y - 8, "Invoice No: " + safeText(invoice.invoiceNumber()), 10, false);
-                y = line(cs, 50, y - 4, "Date: " + date, 10, false);
-                y = line(cs, 50, y - 4, "Customer: " + safeText(invoice.customerName()), 10, false);
-                y = line(cs, 50, y - 4, "Phone: " + safeText(invoice.customerPhone()), 10, false);
-                y = line(cs, 50, y - 4, "Customer GSTIN: " + safeText(invoice.customerGstin()), 10, false);
-                y -= 16;
 
-                y = line(cs, 50, y, "Product / HSN", 9, true);
-                y = line(cs, 310, y + 11, "Qty", 9, true);
-                y = line(cs, 355, y + 11, "Rate", 9, true);
-                y = line(cs, 430, y + 11, "GST%", 9, true);
-                y = line(cs, 490, y + 11, "Amount", 9, true);
-                y -= 5;
+                text(cs, 50, y, "N&N MART", 20, true);
+                textRight(cs, 545, y, taxInvoice ? "TAX INVOICE" : "BILL", 16, true);
+                y -= 28;
+                text(cs, 50, y, safeText(invoice.businessAddress()), 9, false);
+                textRight(cs, 545, y, "Invoice No: " + safeText(invoice.invoiceNumber()), 10, true);
+                y -= 15;
+                text(cs, 50, y, "GSTIN: " + safeText(invoice.businessGstin()), 9, false);
+                textRight(cs, 545, y, "Date: " + date, 9, false);
+                y -= 18;
+                rule(cs, 50, y, 495);
+                y -= 22;
 
+                text(cs, 50, y, "BILL TO", 9, true);
+                text(cs, 50, y - 18, safeText(invoice.customerName()), 11, true);
+                text(cs, 50, y - 34, "Phone: " + safeText(invoice.customerPhone()), 9, false);
+                text(cs, 50, y - 49, "GSTIN: " + safeText(invoice.customerGstin()), 9, false);
+                y -= 70;
+
+                float tableTop = y;
+                float productWidth = taxInvoice ? 235 : 285;
+                float qtyX = 50 + productWidth;
+                float rateX = qtyX + 55;
+                float gstX = rateX + 75;
+                float amountX = taxInvoice ? 485 : 460;
+
+                cs.setNonStrokingColor(0.93f);
+                cs.addRect(50, y - 22, 495, 22);
+                cs.fill();
+                cs.setNonStrokingColor(0f);
+                text(cs, 58, y - 15, taxInvoice ? "Product / HSN" : "Product", 9, true);
+                text(cs, qtyX + 5, y - 15, "Qty", 9, true);
+                text(cs, rateX + 5, y - 15, "Rate", 9, true);
+                if (taxInvoice) text(cs, gstX + 5, y - 15, "GST%", 9, true);
+                textRight(cs, amountX + 57, y - 15, "Amount", 9, true);
+                y -= 28;
+
+                BigDecimal taxableValue = invoice.subtotal().subtract(invoice.discount());
                 for (InvoicePdfRequest.InvoiceLine item : invoice.items()) {
                     String label = safeText(item.productName()) +
-                        (item.hsnCode() == null || item.hsnCode().isBlank()
+                        (!taxInvoice || item.hsnCode() == null || item.hsnCode().isBlank()
                             ? "" : " / " + safeText(item.hsnCode()));
-                    y = line(cs, 50, y, truncate(label, 42), 8, false);
-                    line(cs, 310, y + 10, item.quantity().stripTrailingZeros().toPlainString(), 8, false);
-                    line(cs, 355, y + 10, money(item.unitPrice()), 8, false);
-                    line(cs, 430, y + 10, item.gstRate().stripTrailingZeros().toPlainString(), 8, false);
-                    line(cs, 490, y + 10, money(item.lineTotal()), 8, false);
-                    y -= 7;
+                    text(cs, 58, y - 2, truncate(label, taxInvoice ? 34 : 43), 9, false);
+                    text(cs, qtyX + 5, y - 2, item.quantity().stripTrailingZeros().toPlainString(), 9, false);
+                    text(cs, rateX + 5, y - 2, money(item.unitPrice()), 9, false);
+                    if (taxInvoice) text(cs, gstX + 5, y - 2, item.gstRate().stripTrailingZeros().toPlainString(), 9, false);
+                    textRight(cs, amountX + 57, y - 2, money(item.lineTotal()), 9, false);
+                    y -= 22;
+                    rule(cs, 50, y + 5, 495);
                 }
 
-                y -= 16;
-                y = line(cs, 380, y, "Subtotal: " + money(invoice.subtotal()), 9, false);
-                y = line(cs, 380, y - 3, "Discount: " + money(invoice.discount()), 9, false);
-                y = line(cs, 380, y - 3, "CGST: " + money(invoice.cgst()), 9, false);
-                y = line(cs, 380, y - 3, "SGST: " + money(invoice.sgst()), 9, false);
-                y = line(cs, 380, y - 3, "IGST: " + money(invoice.igst()), 9, false);
-                y = line(cs, 380, y - 5, "CURRENT ORDER TOTAL: " + money(invoice.grandTotal()), 12, true);
+                y -= 18;
+                float summaryLabelX = 330;
+                text(cs, summaryLabelX, y, "Discount", 9, false);
+                textRight(cs, 545, y, money(invoice.discount()), 9, false);
+                y -= 18;
+                if (taxInvoice) {
+                    text(cs, summaryLabelX, y, "Taxable value", 9, false);
+                    textRight(cs, 545, y, money(taxableValue), 9, false);
+                    y -= 18;
+                    text(cs, summaryLabelX, y, "CGST", 9, false);
+                    textRight(cs, 545, y, money(invoice.cgst()), 9, false);
+                    y -= 18;
+                    text(cs, summaryLabelX, y, "SGST", 9, false);
+                    textRight(cs, 545, y, money(invoice.sgst()), 9, false);
+                    y -= 18;
+                }
 
-                BigDecimal previousOutstanding = zeroIfNull(invoice.previousOutstanding());
                 BigDecimal amountPaidNow = zeroIfNull(invoice.amountPaidNow());
                 BigDecimal currentBillBalance = invoice.grandTotal().subtract(amountPaidNow)
                     .max(BigDecimal.ZERO);
-                BigDecimal totalOutstanding = previousOutstanding.add(currentBillBalance);
 
-                y -= 12;
-                y = line(cs, 355, y, "PAYMENT SUMMARY", 10, true);
-                y = line(cs, 355, y - 3, "Previous outstanding: " + money(previousOutstanding), 9, false);
-                y = line(cs, 355, y - 2, "Amount paid now: " + money(amountPaidNow), 9, false);
-                y = line(cs, 355, y - 2, "Current bill balance: " + money(currentBillBalance), 9, false);
-                line(cs, 355, y - 4, "TOTAL OUTSTANDING AFTER THIS BILL: " + money(totalOutstanding), 11, true);
-                line(cs, 50, 70, "Payment mode: " + safeText(invoice.paymentMode()), 9, false);
-                line(cs, 50, 48, "Thank you for shopping with N&N Mart.", 9, false);
+                cs.setNonStrokingColor(0.93f);
+                cs.addRect(320, y - 30, 225, 38);
+                cs.fill();
+                cs.setNonStrokingColor(0f);
+                text(cs, 330, y - 15, "CURRENT ORDER TOTAL", 11, true);
+                textRight(cs, 535, y - 15, money(invoice.grandTotal()), 11, true);
+                y -= 52;
+
+                text(cs, 50, y, "PAYMENT DETAILS", 10, true);
+                text(cs, 50, y - 18, "Amount paid for this order", 9, false);
+                textRight(cs, 545, y - 18, money(amountPaidNow), 9, false);
+                text(cs, 50, y - 36, "Balance payable for this order", 9, false);
+                textRight(cs, 545, y - 36, money(currentBillBalance), 9, true);
+                text(cs, 50, y - 54, "Payment method", 9, false);
+                textRight(cs, 545, y - 54, safeText(invoice.paymentMode()), 9, true);
+
+                if ("HOTEL".equalsIgnoreCase(invoice.customerType())
+                        && invoice.previousOutstanding() != null) {
+                    text(cs, 50, y - 72, "Total customer balance remaining", 9, false);
+                    textRight(cs, 545, y - 72, money(invoice.previousOutstanding()), 9, true);
+                }
+
+                rule(cs, 50, 70, 495);
+                text(cs, 50, 52, "Thank you for shopping with N&N Mart.", 9, false);
             }
 
             // Save to a temporary file in the same folder, then atomically move.
@@ -120,9 +164,10 @@ public class InvoicePdfService {
             try {
                 document.save(temp.toFile());
                 try {
-                    return Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
-                } catch (AtomicMoveNotSupportedException ex) {
-                    return Files.move(temp, target);
+                    return Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ex) {
+                    return Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
                 }
             } finally {
                 Files.deleteIfExists(temp);
@@ -138,6 +183,31 @@ public class InvoicePdfService {
         cs.showText(asciiSafe(text));
         cs.endText();
         return y - size - 5;
+    }
+
+    private static void text(PDPageContentStream cs, float x, float y,
+                             String value, float size, boolean bold) throws IOException {
+        cs.beginText();
+        cs.setFont(bold ? PDType1Font.HELVETICA_BOLD : PDType1Font.HELVETICA, size);
+        cs.newLineAtOffset(x, y);
+        cs.showText(asciiSafe(value));
+        cs.endText();
+    }
+
+    private static void textRight(PDPageContentStream cs, float right, float y,
+                                  String value, float size, boolean bold) throws IOException {
+        String safe = asciiSafe(value);
+        float width = (bold ? PDType1Font.HELVETICA_BOLD : PDType1Font.HELVETICA)
+            .getStringWidth(safe) / 1000 * size;
+        text(cs, right - width, y, safe, size, bold);
+    }
+
+    private static void rule(PDPageContentStream cs, float x, float y, float width) throws IOException {
+        cs.setStrokingColor(0.75f);
+        cs.setLineWidth(0.5f);
+        cs.moveTo(x, y);
+        cs.lineTo(x + width, y);
+        cs.stroke();
     }
 
     private static String asciiSafe(String value) {
